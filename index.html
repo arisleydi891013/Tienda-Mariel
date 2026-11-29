@@ -384,6 +384,40 @@ nav select { border: 0; font-weight: 700; }
 .titulo-seccion h2 { margin-top: 0.25rem; color: var(--azul); font-size: clamp(1.6rem, 3vw, 2.2rem); }
 .titulo-seccion p { margin-top: 0.3rem; color: #697789; }
 .productos { grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 1.2rem; }
+.catalogo .productos,
+#pantalla-tienda .productos {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(0.7rem, 2vw, 1.25rem);
+    border: 1px solid rgba(18,53,91,0.06);
+    border-radius: 24px;
+    background:
+        radial-gradient(ellipse at 10% 8%, rgba(215,173,61,0.15), transparent 38%),
+        radial-gradient(ellipse at 92% 90%, rgba(65,125,151,0.13), transparent 42%),
+        linear-gradient(135deg, #f8f5eb, #edf4f5);
+}
+#productos-publicos::before,
+#productos-tienda::before {
+    position: absolute;
+    z-index: 0;
+    inset: -35%;
+    background:
+        radial-gradient(ellipse at 22% 35%, rgba(215,173,61,0.28), transparent 38%),
+        radial-gradient(ellipse at 76% 65%, rgba(65,125,151,0.24), transparent 40%),
+        radial-gradient(ellipse at 55% 8%, rgba(255,255,255,0.78), transparent 38%);
+    content: "";
+    filter: blur(14px);
+    opacity: 0.92;
+    pointer-events: none;
+    animation: aura-catalogo 16s ease-in-out infinite alternate;
+}
+#productos-publicos > *,
+#productos-tienda > * { position: relative; z-index: 1; }
+@keyframes aura-catalogo {
+    from { transform: translate3d(-4%, -2%, 0) scale(0.98); }
+    to { transform: translate3d(4%, 3%, 0) scale(1.1); }
+}
 .producto {
     display: flex;
     flex-direction: column;
@@ -394,6 +428,30 @@ nav select { border: 0; font-weight: 700; }
     transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
 }
 .producto:hover { transform: translateY(-5px); border-color: rgba(215,173,61,0.55); box-shadow: var(--sombra-suave); }
+#productos-publicos,
+#productos-tienda { perspective: 1100px; }
+#productos-publicos > .producto,
+#productos-tienda > .producto {
+    transform-style: preserve-3d;
+    transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+    #productos-publicos > .producto:hover,
+    #productos-tienda > .producto:hover {
+        transform: rotateX(2deg) rotateY(-2deg) translateY(-5px);
+        border-color: rgba(215,173,61,0.65);
+        box-shadow: 0 18px 34px rgba(27,45,68,0.16);
+    }
+}
+@media (hover: none) {
+    #productos-publicos > .producto:hover,
+    #productos-tienda > .producto:hover { transform: none; }
+    #productos-publicos > .producto:active,
+    #productos-tienda > .producto:active {
+        transform: translateY(-1px) scale(0.985);
+        box-shadow: 0 10px 22px rgba(27,45,68,0.12);
+    }
+}
 .producto img { height: 205px; background: #f0eee8; }
 .producto-info { display: flex; flex: 1; flex-direction: column; padding: 1rem 1.05rem 1.1rem; }
 .producto h3 { margin-bottom: 0.45rem; font-size: 1.08rem; line-height: 1.35; }
@@ -556,6 +614,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .inicio-acciones { display: grid; grid-template-columns: 1fr 1fr; }
     .inicio-acciones .accion-enlace { grid-column: 1 / -1; }
     .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .catalogo .productos, #pantalla-tienda .productos { padding: 0.6rem; border-radius: 18px; }
     .producto { border-radius: 15px; }
     .producto img { height: 150px; }
     .producto-info { padding: 0.8rem; }
@@ -1693,9 +1752,11 @@ function renderizarProductos(contenedorId, soloVer = false) {
                     ${producto.stock > 0 ? `Disponibles: ${producto.stock}` : 'Agotado'}
                 </p>
                 ${resumenCostoAdmin}
-                ${soloVer 
-                    ? '<button class="btn-ver" disabled>Ver producto</button>' 
-                    : `<button class="btn-agregar" onclick="agregarAlCarrito('${producto.id}')" ${producto.stock <= 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''}>🛒 Agregar al Carrito</button>`
+                ${soloVer
+                    ? '<button class="btn-ver" disabled>Ver producto</button>'
+                    : contenedorId === 'lista-admin-productos'
+                        ? ''
+                        : `<button class="btn-agregar" onclick="agregarAlCarrito('${producto.id}')" ${producto.stock <= 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''}>🛒 Agregar al Carrito</button>`
                 }
                 <!-- ✅ Botones de Editar y Eliminar — SOLO para administrador -->
                 ${!soloVer && usuarioActual?.esAdmin ? `
