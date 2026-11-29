@@ -280,6 +280,35 @@ nav button {
 nav button:hover { transform: translateY(-1px); }
 nav label { font-size: 0.84rem; }
 nav select { border: 0; font-weight: 700; }
+.admin-menu-wrap { position: relative; }
+.admin-menu-toggle { white-space: nowrap; }
+.admin-menu-panel {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 40;
+    display: grid;
+    width: min(250px, calc(100vw - 2rem));
+    gap: 0.25rem;
+    padding: 0.5rem;
+    border: 1px solid #e1e6ed;
+    border-radius: 12px;
+    background: white;
+    box-shadow: 0 12px 30px rgba(9,28,50,0.2);
+}
+.admin-menu-panel button {
+    width: 100%;
+    padding: 0.7rem 0.85rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--azul);
+    text-align: left;
+}
+.admin-menu-panel button:hover, .admin-menu-panel button.activo {
+    background: #edf2f7;
+    color: var(--azul);
+}
 .pantalla { max-width: 1240px; margin: 0 auto; padding: 1.5rem clamp(1rem, 3vw, 2rem) 3rem; }
 #pantalla-inicio { max-width: 1320px; padding-top: 1.5rem; }
 .carrusel-productos {
@@ -394,7 +423,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     to { opacity: 1; transform: scale(1); }
 }
 @media (max-width: 820px) {
-    header { position: static; flex-direction: column; gap: 0.6rem; padding: 0.8rem 1rem; }
+    header { position: sticky; flex-direction: column; gap: 0.35rem; padding: 0.55rem 1rem; }
     .logo { grid-template-columns: max-content auto; }
     nav { justify-content: center; }
     .beneficios-tienda { grid-template-columns: 1fr; gap: 0.55rem; margin-bottom: 2rem; }
@@ -793,6 +822,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- PANTALLA ADMIN — GESTIÓN DE PRODUCTOS -->
 <div id="pantalla-admin-productos" class="pantalla oculto">
     <h2 style="text-align:center; margin-bottom:1.5rem; color:#0f3460;">⚙️ Administrar Productos</h2>
+    <h3 style="margin-bottom:1rem;">Lista de Productos</h3>
+    <div id="lista-admin-productos" class="productos"></div>
     <div class="tarjeta" style="max-width:550px; margin-bottom:2rem;">
         <h3 id="titulo-form-producto">Agregar Producto</h3>
         <form onsubmit="return guardarProducto(event)">
@@ -809,10 +840,36 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
                 <label>Precio (UYU):</label>
                 <input type="number" id="producto-precio" min="1" step="0.01" required>
             </div>
+            <div style="border:1px solid #e5e8ec; border-radius:10px; padding:1rem; margin:0.75rem 0 1rem;">
+                <h4 style="color:#0f3460; margin-bottom:0.35rem;">Guía para sugerir precio</h4>
+                <p style="font-size:0.85rem; color:#666; margin-bottom:0.75rem;">Ingresa un costo de referencia y el recargo que quieras probar. No se guarda el costo ni se cambia el precio hasta que lo copies al campo de precio y guardes el producto.</p>
+                <div class="grupo">
+                    <label for="guia-precio-costo">Costo por unidad:</label>
+                    <input type="number" id="guia-precio-costo" min="0.01" step="0.01" oninput="actualizarGuiaPrecioProducto()">
+                </div>
+                <div class="grupo">
+                    <label for="guia-precio-moneda">Moneda del costo:</label>
+                    <select id="guia-precio-moneda" onchange="actualizarGuiaPrecioProducto()">
+                        <option value="UYU">UYU</option>
+                        <option value="USD">USD</option>
+                        <option value="CUP">CUP</option>
+                    </select>
+                </div>
+                <div class="grupo" id="grupo-guia-tasa-cup" style="display:none;">
+                    <label for="guia-precio-tasa-cup">Tasa del momento (CUP por 1 UYU):</label>
+                    <input type="number" id="guia-precio-tasa-cup" min="0.01" step="0.01" oninput="actualizarGuiaPrecioProducto()">
+                </div>
+                <div class="grupo">
+                    <label for="guia-precio-recargo">Recargo sobre el costo (%):</label>
+                    <input type="number" id="guia-precio-recargo" min="0" step="0.1" oninput="actualizarGuiaPrecioProducto()">
+                </div>
+                <p id="resultado-guia-precio" aria-live="polite" style="font-size:0.9rem; color:#526174; margin-bottom:0.75rem;">El porcentaje queda a tu elección; no hay uno precargado.</p>
+                <button type="button" id="usar-precio-sugerido" class="boton azul" onclick="usarPrecioSugerido()" disabled>Copiar precio sugerido al producto</button>
+            </div>
           
           <div class="grupo">
-           <label>Stock Disponible (cantidad):</label>
-           <input type="number" id="producto-stock" min="0" value="0" required>
+           <label>Stock Disponible (se actualiza al registrar compras):</label>
+           <input type="number" id="producto-stock" min="0" value="0" readonly>
            </div>
             
             <div class="grupo">
@@ -836,8 +893,169 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
             <button type="submit" class="boton dorado">Guardar configuración</button>
         </form>
     </div>
-    <h3 style="margin-bottom:1rem;">Lista de Productos</h3>
-    <div id="lista-admin-productos" class="productos"></div>
+</div>
+
+<!-- PANTALLA ADMIN — COMPRAS E INVENTARIO -->
+<div id="pantalla-admin-inventario" class="pantalla oculto">
+    <h2 style="text-align:center; margin-bottom:1.5rem; color:#0f3460;">📦 Compras e inventario</h2>
+    <div class="tarjeta" style="max-width:750px; margin:0 auto 2rem;">
+        <p style="font-size:0.9rem; color:#666; margin-bottom:1rem;">Registra cada compra para aumentar el stock y actualizar el costo promedio en UYU. Para compras en CUP, ingresa la tasa efectiva del día; quedará guardada con esa compra.</p>
+        <form onsubmit="return registrarCompraInventario(event)">
+            <div class="grupo">
+                <label for="compra-producto">Producto:</label>
+                <select id="compra-producto" required onchange="actualizarAyudaInventario()"></select>
+            </div>
+            <div class="grupo">
+                <label for="compra-cantidad">Cantidad comprada:</label>
+                <input type="number" id="compra-cantidad" min="1" step="1" required oninput="actualizarAyudaInventario()">
+            </div>
+            <div class="grupo">
+                <label for="compra-costo-unitario">Costo unitario en la moneda pagada:</label>
+                <input type="number" id="compra-costo-unitario" min="0.01" step="0.01" required oninput="actualizarAyudaInventario()">
+            </div>
+            <div class="grupo">
+                <label for="compra-moneda">Moneda pagada:</label>
+                <select id="compra-moneda" onchange="actualizarAyudaInventario()">
+                    <option value="UYU">UYU</option>
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+            </div>
+            <div class="grupo" id="grupo-tasa-cup" style="display:none;">
+                <label for="compra-tasa-cup">Tasa del momento (CUP por 1 UYU):</label>
+                <input type="number" id="compra-tasa-cup" min="0.01" step="0.01" oninput="actualizarAyudaInventario()">
+            </div>
+            <div class="grupo">
+                <label for="compra-proveedor">Proveedor (opcional):</label>
+                <input type="text" id="compra-proveedor" maxlength="120">
+            </div>
+            <div class="grupo">
+                <label for="compra-fecha">Fecha de compra:</label>
+                <input type="date" id="compra-fecha" required>
+            </div>
+            <p id="ayuda-inventario" style="font-size:0.9rem; color:#666; margin-bottom:1rem;" aria-live="polite"></p>
+            <button type="submit" class="boton dorado">Registrar compra y actualizar stock</button>
+        </form>
+        <div style="border-top:1px solid #e5e8ec; margin-top:1.5rem; padding-top:1rem;">
+            <h3 style="color:#0f3460; margin-bottom:0.5rem;">Valorar o corregir costo del stock</h3>
+            <p style="font-size:0.9rem; color:#666; margin-bottom:1rem;">Ingresa el costo de una unidad del producto en la moneda original. El sistema lo convierte a UYU y no cambia la cantidad disponible. Al corregir, el valor se convierte en el nuevo costo promedio vigente; si hubo compras posteriores a distinto precio, ingresa el promedio final que corresponde. Las ventas anteriores conservan su costo guardado.</p>
+            <form onsubmit="return guardarCostoInventario(event)">
+                <div class="grupo">
+                    <label for="inventario-inicial-producto">Producto con stock:</label>
+                    <select id="inventario-inicial-producto" required onchange="actualizarAyudaInventario()"></select>
+                </div>
+                <div class="grupo">
+                    <label for="inventario-inicial-costo">Costo por unidad en la moneda original:</label>
+                    <input type="number" id="inventario-inicial-costo" min="0.01" step="0.01" required oninput="actualizarAyudaInventario()">
+                </div>
+                <div class="grupo">
+                    <label for="inventario-inicial-moneda">Moneda del costo:</label>
+                    <select id="inventario-inicial-moneda" onchange="actualizarAyudaInventario()">
+                        <option value="UYU">UYU</option>
+                        <option value="USD">USD</option>
+                        <option value="CUP">CUP</option>
+                    </select>
+                </div>
+                <div class="grupo" id="grupo-inventario-inicial-tasa-cup" style="display:none;">
+                    <label for="inventario-inicial-tasa-cup">Tasa del momento (CUP por 1 UYU):</label>
+                    <input type="number" id="inventario-inicial-tasa-cup" min="0.01" step="0.01" oninput="actualizarAyudaInventario()">
+                </div>
+                <p id="ayuda-inventario-inicial" style="font-size:0.9rem; color:#526174; margin-bottom:1rem;" aria-live="polite"></p>
+                <button id="guardar-costo-inventario" type="submit" class="boton azul" disabled>Guardar costo inicial del stock</button>
+            </form>
+        </div>
+        <div style="border-top:1px solid #e5e8ec; margin-top:1.5rem; padding-top:1rem;">
+            <h3 style="color:#0f3460; margin-bottom:0.5rem;">Historial de compras</h3>
+            <div id="historial-compras" aria-live="polite">
+                <p style="color:#666;">Abre esta sección para cargar el historial.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- PANTALLA ADMIN — CONTABILIDAD -->
+<div id="pantalla-admin-contabilidad" class="pantalla oculto">
+    <h2 style="text-align:center; margin-bottom:1.5rem; color:#0f3460;">📊 Contabilidad</h2>
+    <div class="tarjeta" style="max-width:1050px; margin:0 auto 1.5rem;">
+        <h3 style="color:#0f3460; margin-bottom:0.5rem;">Resumen del período</h3>
+        <p style="font-size:0.9rem; color:#666;">Los equivalentes en USD usan la cotización guardada con cada operación, no la tasa de hoy. El envío cobrado se separa de la venta de productos. Las compras de mercadería se muestran aparte para no restarlas dos veces de la ganancia.</p>
+        <form onsubmit="return actualizarReporteContable(event)" style="display:flex; flex-wrap:wrap; align-items:end; gap:0.75rem; margin:1rem 0;">
+            <div class="grupo" style="margin:0;">
+                <label for="contabilidad-desde">Desde:</label>
+                <input type="date" id="contabilidad-desde">
+            </div>
+            <div class="grupo" style="margin:0;">
+                <label for="contabilidad-hasta">Hasta:</label>
+                <input type="date" id="contabilidad-hasta">
+            </div>
+            <button type="submit" class="boton azul" style="width:auto;">Aplicar período</button>
+            <button type="button" class="boton azul" style="width:auto;" onclick="establecerPeriodoContable('mes')">Este mes</button>
+            <button type="button" class="boton azul" style="width:auto;" onclick="establecerPeriodoContable('todo')">Todo</button>
+        </form>
+        <div id="estado-contabilidad" role="status" aria-live="polite" style="margin:0.75rem 0; color:#526174;"></div>
+        <div id="resumen-contable" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0.8rem;"></div>
+        <div id="avisos-contabilidad" aria-live="polite" style="margin-top:1rem;"></div>
+        <div style="border-top:1px solid #e5e8ec; margin-top:1.5rem; padding-top:1rem;">
+            <h3 style="color:#0f3460; margin-bottom:0.5rem;">Detalle de ventas</h3>
+            <div id="historial-ventas-contables" aria-live="polite">Cargando ventas…</div>
+            <h3 style="color:#0f3460; margin:1.25rem 0 0.5rem;">Ganancia por producto</h3>
+            <div id="detalle-productos-contables" aria-live="polite">Cargando detalle…</div>
+        </div>
+    </div>
+    <div class="tarjeta" style="max-width:1050px; margin:0 auto 1.5rem;">
+        <h3 style="color:#0f3460; margin-bottom:0.5rem;">Registrar gasto del negocio</h3>
+        <p style="font-size:0.9rem; color:#666;">Registra aquí gastos operativos. Las compras de productos para inventario van en “Compras e inventario” y se presentan por separado.</p>
+        <form onsubmit="return registrarGastoContable(event)" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0.75rem;">
+            <div class="grupo">
+                <label for="gasto-fecha">Fecha:</label>
+                <input type="date" id="gasto-fecha" required>
+            </div>
+            <div class="grupo">
+                <label for="gasto-categoria">Categoría:</label>
+                <select id="gasto-categoria" required>
+                    <option value="">Selecciona una categoría</option>
+                    <option value="transporte">Transporte</option>
+                    <option value="empaque">Empaque</option>
+                    <option value="servicios">Servicios</option>
+                    <option value="comisiones">Comisiones</option>
+                    <option value="publicidad">Publicidad</option>
+                    <option value="otro">Otro</option>
+                </select>
+            </div>
+            <div class="grupo">
+                <label for="gasto-descripcion">Descripción:</label>
+                <input type="text" id="gasto-descripcion" maxlength="200" required>
+            </div>
+            <div class="grupo">
+                <label for="gasto-monto">Importe:</label>
+                <input type="number" id="gasto-monto" min="0.01" step="0.01" oninput="actualizarAyudaGasto()" required>
+            </div>
+            <div class="grupo">
+                <label for="gasto-moneda">Moneda pagada:</label>
+                <select id="gasto-moneda" onchange="actualizarAyudaGasto()" required>
+                    <option value="UYU">UYU</option>
+                    <option value="USD">USD</option>
+                </select>
+            </div>
+            <div class="grupo">
+                <label for="gasto-proveedor">Proveedor (opcional):</label>
+                <input type="text" id="gasto-proveedor" maxlength="120">
+            </div>
+            <div style="grid-column:1/-1;">
+                <p id="ayuda-gasto" style="font-size:0.9rem; color:#666;" aria-live="polite"></p>
+                <button type="submit" class="boton dorado">Guardar gasto</button>
+            </div>
+        </form>
+        <div style="border-top:1px solid #e5e8ec; margin-top:1.5rem; padding-top:1rem;">
+            <h3 style="color:#0f3460; margin-bottom:0.5rem;">Gastos del período</h3>
+            <div id="historial-gastos" aria-live="polite">Cargando gastos…</div>
+        </div>
+    </div>
+    <div class="tarjeta" style="max-width:1050px; margin:0 auto 1.5rem;">
+        <h3 style="color:#0f3460; margin-bottom:0.5rem;">Compras de mercadería del período</h3>
+        <div id="resumen-compras-contable" aria-live="polite">Cargando compras…</div>
+        <p style="font-size:0.85rem; color:#666; margin-top:0.75rem;">Estas compras no se vuelven a descontar de la ganancia: el costo de cada artículo se descuenta al venderlo. El valor inicial del inventario no cuenta como compra de efectivo.</p>
+    </div>
 </div>
 
 <!-- PANTALLA ADMIN — PEDIDOS RECIBIDOS -->
@@ -850,6 +1068,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <button onclick="filtrarPedidosAdmin('en_proceso_entrega')" class="boton azul" style="width:auto; padding:0.5rem 1rem; margin:0.25rem;">En Entrega</button>
         <button onclick="filtrarPedidosAdmin('entregado')" class="boton azul" style="width:auto; padding:0.5rem 1rem; margin:0.25rem;">Entregados</button>
         <button onclick="filtrarPedidosAdmin('rechazado')" class="boton azul" style="width:auto; padding:0.5rem 1rem; margin:0.25rem;">Rechazados</button>
+        <button onclick="limpiarPedidosEntregadosAntiguos()" class="boton dorado" style="width:auto; padding:0.5rem 1rem; margin:0.25rem;">🧹 Eliminar entregados de hace 10 días</button>
     </div>
     <div id="lista-admin-pedidos"></div>
 </div>
@@ -980,6 +1199,7 @@ async function escucharConfiguracionTienda() {
         cargarConfiguracionEnFormulario();
         actualizarResumenPago();
         actualizarTotalConEnvio();
+        actualizarAyudaInventario();
         ['productos-publicos', 'productos-tienda'].forEach(id => {
             if (document.getElementById(id)) renderizarProductos(id, id === 'productos-publicos');
         });
@@ -994,6 +1214,7 @@ async function escucharConfiguracionTienda() {
 function cargarConfiguracionEnFormulario() {
     const tasa = document.getElementById('tasa-uyu-usd');
     if (tasa && !tasa.matches(':focus')) tasa.value = configTienda.tasaUYUPorUSD || '';
+    actualizarGuiaPrecioProducto();
 }
 
 async function guardarConfiguracionTienda(e) {
@@ -1136,7 +1357,9 @@ async function verificarSesion() {
     onAuthStateChanged(window.auth, (firebaseUser) => {
         usuarioActual = firebaseUser ? crearUsuarioDeSesion(firebaseUser) : null;
         actualizarMenu();
+        escucharInventarioPrivado();
         escucharPedidos();
+        escucharDatosContables();
         if (firebaseUser) {
             mostrarPantalla(usuarioActual.esAdmin ? 'admin-productos' : 'tienda');
         } else {
@@ -1152,6 +1375,12 @@ async function verificarSesion() {
 // GESTIÓN DE PRODUCTOS
 // ==============================================
 let listaProductos = [];
+let costosInventarioPrivados = {};
+let detenerEscuchaInventarioPrivado = null;
+let inventarioPrivadoCargado = false;
+let errorInventarioPrivado = false;
+let migracionCostosPublicosEnCurso = false;
+let errorMigracionCostosPublicos = false;
 let productosCarrusel = [];
 let indiceCarrusel = 0;
 let intervaloCarrusel = null;
@@ -1172,6 +1401,91 @@ function renderizarSlideCarrusel() {
     titulo.textContent = producto.nombre || 'Productos para tu familia';
     imagen.hidden = false;
     titulo.hidden = false;
+}
+
+async function escucharInventarioPrivado() {
+    if (detenerEscuchaInventarioPrivado) {
+        detenerEscuchaInventarioPrivado();
+        detenerEscuchaInventarioPrivado = null;
+    }
+
+    costosInventarioPrivados = {};
+    inventarioPrivadoCargado = false;
+    errorInventarioPrivado = false;
+    if (!validarAdministradorInventario()) {
+        actualizarSelectoresInventario();
+        renderizarProductos('lista-admin-productos');
+        return;
+    }
+
+    const { collection, onSnapshot } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+    detenerEscuchaInventarioPrivado = onSnapshot(collection(window.db, 'inventario'), (snapshot) => {
+        costosInventarioPrivados = Object.fromEntries(snapshot.docs.map(documento => [
+            documento.id,
+            documento.data()
+        ]));
+        inventarioPrivadoCargado = true;
+        errorInventarioPrivado = false;
+        actualizarSelectoresInventario();
+        renderizarProductos('lista-admin-productos');
+        migrarCostosPublicosAInventario();
+    }, (error) => {
+        console.error('No se pudo cargar el inventario privado:', error);
+        errorInventarioPrivado = true;
+        inventarioPrivadoCargado = false;
+        costosInventarioPrivados = {};
+        actualizarSelectoresInventario();
+        renderizarProductos('lista-admin-productos');
+    });
+}
+
+async function migrarCostosPublicosAInventario() {
+    if (!validarAdministradorInventario() || migracionCostosPublicosEnCurso) return;
+    migracionCostosPublicosEnCurso = true;
+    errorMigracionCostosPublicos = false;
+
+    try {
+        const { deleteField, doc, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        for (const producto of listaProductos) {
+            const productoRef = doc(window.db, 'productos', producto.id);
+            const inventarioRef = doc(window.db, 'inventario', producto.id);
+            await runTransaction(window.db, async transaction => {
+                const productoSnapshot = await transaction.get(productoRef);
+                if (!productoSnapshot.exists()) return;
+                const datosProducto = productoSnapshot.data();
+                const costoAnterior = datosProducto.costoPromedioUYU;
+                const fechaAnterior = datosProducto.costoActualizadoEn;
+                if (costoAnterior === undefined && fechaAnterior === undefined) return;
+
+                const inventarioSnapshot = await transaction.get(inventarioRef);
+                const costoPrivado = Number(inventarioSnapshot.data()?.costoPromedioUYU);
+                const costoPublico = Number(costoAnterior);
+                if ((!Number.isFinite(costoPrivado) || costoPrivado <= 0) &&
+                    costoAnterior !== undefined &&
+                    (!Number.isFinite(costoPublico) || costoPublico <= 0)) {
+                    throw new Error(`COSTO_PUBLICO_INVALIDO:${producto.id}`);
+                }
+
+                if (costoAnterior !== undefined && (!Number.isFinite(costoPrivado) || costoPrivado <= 0)) {
+                    transaction.set(inventarioRef, {
+                        costoPromedioUYU: costoPublico,
+                        ...(typeof fechaAnterior === 'string' ? { costoActualizadoEn: fechaAnterior } : {})
+                    }, { merge: true });
+                }
+                transaction.update(productoRef, {
+                    costoPromedioUYU: deleteField(),
+                    costoActualizadoEn: deleteField()
+                });
+            });
+        }
+    } catch (error) {
+        console.error('No se pudieron migrar todos los costos fuera de productos:', error);
+        errorMigracionCostosPublicos = true;
+        alert('No se pudieron proteger todos los costos automáticamente. No registres nuevos costos todavía; verifica las reglas de Firebase y vuelve a cargar la tienda.');
+    } finally {
+        migracionCostosPublicosEnCurso = false;
+        renderizarProductos('lista-admin-productos');
+    }
 }
 
 function moverCarrusel(direccion) {
@@ -1233,11 +1547,13 @@ async function escucharProductos() {
             id: doc.id,
             ...doc.data()
         }));
+        actualizarSelectoresInventario();
         actualizarCarruselProductos();
         
         if (document.getElementById('productos-publicos')) renderizarProductos('productos-publicos', true);
         if (document.getElementById('productos-tienda')) renderizarProductos('productos-tienda');
         if (document.getElementById('lista-admin-productos')) renderizarProductos('lista-admin-productos');
+        if (inventarioPrivadoCargado) migrarCostosPublicosAInventario();
     }, (error) => {
         console.error('No se pudieron cargar los productos:', error);
         ['productos-publicos', 'productos-tienda', 'lista-admin-productos'].forEach(id => {
@@ -1248,6 +1564,13 @@ async function escucharProductos() {
 }
 let todosPedidos = [];
 let detenerEscuchaPedidos = null;
+let ventasContables = [];
+let gastosContables = [];
+let comprasContables = [];
+let errorLecturaContabilidad = '';
+let detenerEscuchaVentasContables = null;
+let detenerEscuchaGastosContables = null;
+let detenerEscuchaComprasContables = null;
 
 // Escuchar pedidos en tiempo real desde Firebase
 async function escucharPedidos() {
@@ -1281,6 +1604,58 @@ async function escucharPedidos() {
     });
 }
 
+async function escucharDatosContables() {
+    [detenerEscuchaVentasContables, detenerEscuchaGastosContables, detenerEscuchaComprasContables]
+        .forEach(detener => {
+            if (detener) detener();
+        });
+    detenerEscuchaVentasContables = null;
+    detenerEscuchaGastosContables = null;
+    detenerEscuchaComprasContables = null;
+    ventasContables = [];
+    gastosContables = [];
+    comprasContables = [];
+    errorLecturaContabilidad = '';
+    if (!validarAdministradorInventario()) {
+        renderizarContabilidad();
+        return;
+    }
+
+    const { collection, onSnapshot } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+    detenerEscuchaVentasContables = onSnapshot(collection(window.db, 'contabilidadVentas'), snapshot => {
+        ventasContables = snapshot.docs.map(documento => ({
+            ...documento.data(),
+            id: documento.id
+        }));
+        renderizarContabilidad();
+    }, error => {
+        console.error('No se pudieron cargar las ventas contables:', error);
+        errorLecturaContabilidad = 'No se pudieron cargar las ventas registradas.';
+        renderizarContabilidad();
+    });
+    detenerEscuchaGastosContables = onSnapshot(collection(window.db, 'gastos'), snapshot => {
+        gastosContables = snapshot.docs.map(documento => ({
+            ...documento.data(),
+            id: documento.id
+        }));
+        renderizarContabilidad();
+    }, error => {
+        console.error('No se pudieron cargar los gastos:', error);
+        errorLecturaContabilidad = 'No se pudieron cargar los gastos.';
+        renderizarContabilidad();
+    });
+    detenerEscuchaComprasContables = onSnapshot(collection(window.db, 'compras'), snapshot => {
+        comprasContables = snapshot.docs.map(documento => ({
+            ...documento.data(),
+            id: documento.id
+        }));
+        renderizarContabilidad();
+    }, error => {
+        console.error('No se pudieron cargar las compras para contabilidad:', error);
+        errorLecturaContabilidad = 'No se pudieron cargar las compras de mercadería.';
+        renderizarContabilidad();
+    });
+}
 
 function renderizarProductos(contenedorId, soloVer = false) {
     const productos = obtenerProductos();
@@ -1297,6 +1672,16 @@ function renderizarProductos(contenedorId, soloVer = false) {
     productos.forEach(producto => {
         const tarjeta = document.createElement('div');
         tarjeta.className = 'producto';
+        const costoPromedio = Number(costosInventarioPrivados[producto.id]?.costoPromedioUYU);
+        const resumenCostoAdmin = contenedorId === 'lista-admin-productos' && usuarioActual?.esAdmin
+            ? errorMigracionCostosPublicos
+                ? '<p style="font-size:0.85rem; color:#b00020; margin:0.3rem 0;">No se completó la protección de costos. Verifica Firebase.</p>'
+                : !inventarioPrivadoCargado
+                ? `<p style="font-size:0.85rem; color:${errorInventarioPrivado ? '#b00020' : '#666'}; margin:0.3rem 0;">${errorInventarioPrivado ? 'No se pudo cargar el costo privado del inventario' : 'Cargando costo del inventario...'}</p>`
+                : Number.isFinite(costoPromedio) && costoPromedio > 0
+                ? `<p style="font-size:0.85rem; color:#526174; margin:0.3rem 0;">Costo promedio: ${formatearMontoUYU(costoPromedio)} · Inventario: ${formatearMontoUYU(costoPromedio * (Number(producto.stock) || 0))}</p>`
+                : '<p style="font-size:0.85rem; color:#8a5b00; margin:0.3rem 0;">Costo de inventario pendiente de registrar</p>'
+            : '';
         tarjeta.innerHTML = `
             <img src="${producto.imagen || 'https://via.placeholder.com/300x200?text=Producto'}" alt="${producto.nombre}">
             <div class="producto-info">
@@ -1307,6 +1692,7 @@ function renderizarProductos(contenedorId, soloVer = false) {
                 <p style="font-size:0.85rem; margin:0.3rem 0; color:${producto.stock > 0 ? '#28a745' : '#dc3545'};">
                     ${producto.stock > 0 ? `Disponibles: ${producto.stock}` : 'Agotado'}
                 </p>
+                ${resumenCostoAdmin}
                 ${soloVer 
                     ? '<button class="btn-ver" disabled>Ver producto</button>' 
                     : `<button class="btn-agregar" onclick="agregarAlCarrito('${producto.id}')" ${producto.stock <= 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''}>🛒 Agregar al Carrito</button>`
@@ -1374,8 +1760,97 @@ function guardarProducto(e) {
     }
     return false;
 }
+
+function calcularPrecioSugeridoProducto() {
+    const costo = Number(document.getElementById('guia-precio-costo')?.value);
+    const moneda = document.getElementById('guia-precio-moneda')?.value;
+    const tasaUYUPorUSD = Number(configTienda.tasaUYUPorUSD);
+    const tasaCUPPorUYU = Number(document.getElementById('guia-precio-tasa-cup')?.value);
+    const recargoTexto = document.getElementById('guia-precio-recargo')?.value.trim() || '';
+    const recargo = recargoTexto === '' ? null : Number(recargoTexto);
+    if (!Number.isFinite(costo) || costo <= 0) return null;
+
+    let costoUYU;
+    if (moneda === 'UYU') {
+        costoUYU = costo;
+    } else if (moneda === 'USD') {
+        if (!Number.isFinite(tasaUYUPorUSD) || tasaUYUPorUSD <= 0) return null;
+        costoUYU = costo * tasaUYUPorUSD;
+    } else if (moneda === 'CUP') {
+        if (!Number.isFinite(tasaCUPPorUYU) || tasaCUPPorUYU <= 0) return null;
+        costoUYU = costo / tasaCUPPorUYU;
+    } else {
+        return null;
+    }
+
+    if (recargo !== null && (!Number.isFinite(recargo) || recargo < 0)) return null;
+    const precioUYU = recargo === null
+        ? null
+        : Math.round((costoUYU * (1 + recargo / 100) + Number.EPSILON) * 100) / 100;
+    return {
+        costoUYU,
+        costoUSD: convertirUYUaUSD(costoUYU, tasaUYUPorUSD),
+        recargo,
+        precioUYU,
+        precioUSD: precioUYU === null ? null : convertirUYUaUSD(precioUYU, tasaUYUPorUSD)
+    };
+}
+
+function actualizarGuiaPrecioProducto() {
+    const resultado = document.getElementById('resultado-guia-precio');
+    const boton = document.getElementById('usar-precio-sugerido');
+    const grupoTasaCup = document.getElementById('grupo-guia-tasa-cup');
+    const moneda = document.getElementById('guia-precio-moneda')?.value;
+    if (!resultado || !boton) return;
+    if (grupoTasaCup) grupoTasaCup.style.display = moneda === 'CUP' ? '' : 'none';
+    const entradaTasaCup = document.getElementById('guia-precio-tasa-cup');
+    if (entradaTasaCup) entradaTasaCup.required = moneda === 'CUP';
+
+    const calculo = calcularPrecioSugeridoProducto();
+    if (!calculo) {
+        resultado.textContent = moneda === 'USD' && !(configTienda.tasaUYUPorUSD > 0)
+            ? 'Configura una cotización UYU/USD válida para convertir este costo.'
+            : moneda === 'CUP' && !document.getElementById('guia-precio-tasa-cup')?.value
+                ? 'Ingresa la tasa del momento: cuántos CUP equivalen a 1 UYU.'
+                : 'Ingresa un costo y tasas válidas para calcular.';
+        boton.disabled = true;
+        return;
+    }
+
+    const costoUSDTexto = calculo.costoUSD === null
+        ? 'equivalente USD no disponible'
+        : `${formatearMontoUSD(calculo.costoUSD)}`;
+    if (calculo.precioUYU === null) {
+        resultado.textContent = `Costo convertido: ${formatearMontoUYU(calculo.costoUYU)} (${costoUSDTexto}). Ingresa el recargo que quieras probar.`;
+        boton.disabled = true;
+        return;
+    }
+
+    const precioUSDTexto = calculo.precioUSD === null
+        ? 'equivalente USD no disponible'
+        : formatearMontoUSD(calculo.precioUSD);
+    resultado.textContent = `Precio sugerido con ${calculo.recargo}% de recargo: ${formatearMontoUYU(calculo.precioUYU)} (${precioUSDTexto}). Es una referencia; considera otros gastos y los precios del mercado.`;
+    boton.disabled = false;
+}
+
+function usarPrecioSugerido() {
+    if (!usuarioActual?.esAdmin) {
+        alert('Solo el administrador puede cambiar el precio del producto.');
+        return;
+    }
+    const calculo = calcularPrecioSugeridoProducto();
+    if (!calculo || calculo.precioUYU === null) {
+        actualizarGuiaPrecioProducto();
+        return;
+    }
+    document.getElementById('producto-precio').value = calculo.precioUYU.toFixed(2);
+    document.getElementById('resultado-guia-precio').textContent =
+        `Precio ${formatearMontoUYU(calculo.precioUYU)} copiado al campo de venta. Pulsa “Guardar Producto” para guardarlo.`;
+}
+
 async function procesarGuardadoProducto(id, nombre, descripcion, precio, imagen) {
-    const stock = parseInt(document.getElementById('producto-stock').value) || 0;
+    const productoExistente = id ? obtenerProductos().find(p => p.id === id) : null;
+    const stock = productoExistente ? Number(productoExistente.stock) || 0 : 0;
     
     const producto = {
         nombre,
@@ -1405,6 +1880,983 @@ async function procesarGuardadoProducto(id, nombre, descripcion, precio, imagen)
     document.getElementById('producto-stock').value = '0';
     document.getElementById('producto-imagen').value = '';
     document.getElementById('titulo-form-producto').textContent = 'Agregar Producto';
+    document.getElementById('guia-precio-costo').value = '';
+    document.getElementById('guia-precio-moneda').value = 'UYU';
+    document.getElementById('guia-precio-tasa-cup').value = '';
+    document.getElementById('guia-precio-recargo').value = '';
+    actualizarGuiaPrecioProducto();
+}
+
+function actualizarSelectoresInventario() {
+    const selectores = [
+        { id: 'compra-producto', productos: obtenerProductos(), placeholder: 'Selecciona un producto' },
+        {
+            id: 'inventario-inicial-producto',
+            productos: obtenerProductos().filter(producto => {
+                const stock = Number(producto.stock) || 0;
+                return inventarioPrivadoCargado && stock > 0;
+            }),
+            placeholder: 'Selecciona un producto con stock'
+        }
+    ];
+    selectores.forEach(({ id, productos, placeholder }) => {
+        const selector = document.getElementById(id);
+        if (!selector) return;
+        const seleccionado = selector.value;
+        selector.replaceChildren(new Option(placeholder, ''));
+        productos.forEach(producto => {
+            const costo = Number(costosInventarioPrivados[producto.id]?.costoPromedioUYU);
+            const estadoCosto = Number.isFinite(costo) && costo > 0
+                ? `costo actual ${formatearMontoUYU(costo)}/unidad`
+                : 'costo pendiente';
+            selector.add(new Option(
+                `${producto.nombre} — stock: ${Number(producto.stock) || 0} · ${estadoCosto}`,
+                producto.id
+            ));
+        });
+        if (productos.some(producto => producto.id === seleccionado)) {
+            selector.value = seleccionado;
+        }
+    });
+    actualizarAyudaInventario();
+}
+
+function convertirCostoUnitarioAUYU(costo, moneda, tasaUYUPorUSD, tasaCUPPorUYU) {
+    if (!Number.isFinite(costo) || costo <= 0) return null;
+    let costoUYU;
+    if (moneda === 'UYU') {
+        costoUYU = costo;
+    } else if (moneda === 'USD') {
+        if (!Number.isFinite(tasaUYUPorUSD) || tasaUYUPorUSD <= 0) return null;
+        costoUYU = costo * tasaUYUPorUSD;
+    } else if (moneda === 'CUP') {
+        if (!Number.isFinite(tasaCUPPorUYU) || tasaCUPPorUYU <= 0) return null;
+        costoUYU = costo / tasaCUPPorUYU;
+    } else {
+        return null;
+    }
+    return Number.isFinite(costoUYU) && costoUYU > 0 ? costoUYU : null;
+}
+
+function actualizarAyudaCostoInventario() {
+    const ayuda = document.getElementById('ayuda-inventario-inicial');
+    const selector = document.getElementById('inventario-inicial-producto');
+    const costoInput = document.getElementById('inventario-inicial-costo');
+    const monedaInput = document.getElementById('inventario-inicial-moneda');
+    const tasaCupInput = document.getElementById('inventario-inicial-tasa-cup');
+    const grupoTasaCup = document.getElementById('grupo-inventario-inicial-tasa-cup');
+    const boton = document.getElementById('guardar-costo-inventario');
+    if (!ayuda || !selector || !costoInput || !monedaInput || !boton) return;
+
+    const moneda = monedaInput.value;
+    if (grupoTasaCup) grupoTasaCup.style.display = moneda === 'CUP' ? '' : 'none';
+    if (tasaCupInput) tasaCupInput.required = moneda === 'CUP';
+
+    const producto = obtenerProductos().find(item => item.id === selector.value);
+    const costoActual = producto
+        ? Number(costosInventarioPrivados[producto.id]?.costoPromedioUYU)
+        : NaN;
+    const tieneCostoActual = Number.isFinite(costoActual) && costoActual > 0;
+    boton.textContent = tieneCostoActual
+        ? 'Corregir costo promedio del stock'
+        : 'Guardar costo inicial del stock';
+
+    if (!producto) {
+        ayuda.textContent = 'Selecciona un producto para valorar o corregir su costo.';
+        boton.disabled = true;
+        return;
+    }
+
+    const costoOriginal = Number(costoInput.value);
+    const tasaUYUPorUSD = Number(configTienda.tasaUYUPorUSD);
+    const tasaCUPPorUYU = Number(tasaCupInput?.value);
+    const costoUYU = convertirCostoUnitarioAUYU(
+        costoOriginal,
+        moneda,
+        tasaUYUPorUSD,
+        tasaCUPPorUYU
+    );
+    const tasaValida = Number.isFinite(tasaUYUPorUSD) && tasaUYUPorUSD > 0;
+    const costoUSD = costoUYU !== null && tasaValida
+        ? convertirUYUaUSD(costoUYU, tasaUYUPorUSD)
+        : null;
+    const costoActualTexto = tieneCostoActual
+        ? ` Costo actual: ${formatearMontoUYU(costoActual)}/unidad.`
+        : ' Todavía no tiene costo registrado.';
+    const tasaTexto = moneda === 'USD'
+        ? tasaValida
+            ? ` Cotización aplicada: ${tasaUYUPorUSD} UYU/USD.`
+            : ' Configura una cotización UYU/USD válida.'
+        : moneda === 'CUP'
+            ? Number.isFinite(tasaCUPPorUYU) && tasaCUPPorUYU > 0
+                ? ` Tasa aplicada: 1 UYU = ${tasaCUPPorUYU} CUP.`
+                : ' Ingresa la tasa del momento: cuántos CUP equivalen a 1 UYU.'
+            : '';
+
+    if (costoUYU === null) {
+        ayuda.textContent = `${costoActualTexto}${tasaTexto}`;
+        boton.disabled = true;
+        return;
+    }
+
+    const equivalenteUSD = costoUSD === null
+        ? 'equivalente USD no disponible'
+        : formatearMontoUSD(costoUSD);
+    ayuda.textContent = `Costo convertido: ${formatearMontoUYU(costoUYU)} por unidad (${equivalenteUSD}). Stock: ${Number(producto.stock) || 0} unidades; no cambiará al guardar.${costoActualTexto}${tasaTexto}${tieneCostoActual ? ' La corrección solo se aplicará a ventas futuras.' : ''}`;
+    boton.disabled = !inventarioPrivadoCargado || errorInventarioPrivado;
+}
+
+function actualizarAyudaInventario() {
+    actualizarAyudaCostoInventario();
+    const ayuda = document.getElementById('ayuda-inventario');
+    const selectorCompra = document.getElementById('compra-producto');
+    if (!ayuda || !selectorCompra) return;
+    const moneda = document.getElementById('compra-moneda').value;
+    const grupoTasaCup = document.getElementById('grupo-tasa-cup');
+    const entradaTasaCup = document.getElementById('compra-tasa-cup');
+    const tasaCupPorUYU = Number(entradaTasaCup?.value);
+    if (grupoTasaCup) grupoTasaCup.style.display = moneda === 'CUP' ? '' : 'none';
+    if (entradaTasaCup) entradaTasaCup.required = moneda === 'CUP';
+
+    const producto = obtenerProductos().find(item => item.id === selectorCompra.value);
+    if (!producto) {
+        const cotizacionUSD = configTienda.tasaUYUPorUSD > 0
+            ? `Cotización actual: ${configTienda.tasaUYUPorUSD} UYU por USD.`
+            : 'No hay cotización UYU/USD configurada.';
+        ayuda.textContent = moneda === 'CUP'
+            ? `${cotizacionUSD} Para CUP, ingresa cuántos CUP equivalen a 1 UYU en el momento de la compra.`
+            : cotizacionUSD;
+        return;
+    }
+
+    const stock = Number(producto.stock) || 0;
+    const costo = Number(costosInventarioPrivados[producto.id]?.costoPromedioUYU);
+    const tasa = Number(configTienda.tasaUYUPorUSD);
+    const cantidad = Number(document.getElementById('compra-cantidad').value);
+    const costoOriginal = Number(document.getElementById('compra-costo-unitario').value);
+    let costoUnitarioUYU = null;
+    if (costoOriginal > 0) {
+        if (moneda === 'UYU') costoUnitarioUYU = costoOriginal;
+        if (moneda === 'USD' && Number.isFinite(tasa) && tasa > 0) costoUnitarioUYU = costoOriginal * tasa;
+        if (moneda === 'CUP' && Number.isFinite(tasaCupPorUYU) && tasaCupPorUYU > 0) {
+            costoUnitarioUYU = costoOriginal / tasaCupPorUYU;
+        }
+    }
+    const costoUnitarioUSD = costoUnitarioUYU !== null && Number.isFinite(tasa) && tasa > 0
+        ? convertirUYUaUSD(costoUnitarioUYU, tasa)
+        : null;
+    const cantidadValida = Number.isInteger(cantidad) && cantidad > 0;
+    const totalUYU = costoUnitarioUYU !== null && cantidadValida
+        ? costoUnitarioUYU * cantidad
+        : null;
+    const totalUSD = totalUYU !== null && Number.isFinite(tasa) && tasa > 0
+        ? convertirUYUaUSD(totalUYU, tasa)
+        : null;
+    const conversion = costoUnitarioUYU === null
+        ? moneda === 'CUP'
+            ? ' Falta ingresar la tasa CUP por UYU del momento.'
+            : moneda === 'USD' && !(tasa > 0)
+                ? ' Falta configurar una cotización USD válida.'
+                : ''
+        : ` Costo unitario: ${formatearMontoUYU(costoUnitarioUYU)}${costoUnitarioUSD === null ? ' (equivalente USD no disponible)' : ` (${formatearMontoUSD(costoUnitarioUSD)})`}${totalUYU === null ? '' : ` · Total de compra: ${formatearMontoUYU(totalUYU)}${totalUSD === null ? ' (equivalente USD no disponible)' : ` (${formatearMontoUSD(totalUSD)})`}`}.`;
+    const costoActual = Number.isFinite(costo) && costo > 0
+        ? ` Costo promedio actual: ${costo.toFixed(2)} UYU.`
+        : stock > 0
+            ? ' Este producto tiene stock sin costo registrado: primero registra su costo inicial en el formulario inferior.'
+            : ' Todavía no tiene costo promedio registrado.';
+    const tasaTexto = moneda === 'USD'
+        ? tasa > 0 ? ` Cotización aplicada: ${tasa} UYU/USD.` : ' Falta configurar una cotización USD válida.'
+        : moneda === 'CUP'
+            ? Number.isFinite(tasaCupPorUYU) && tasaCupPorUYU > 0
+                ? ` Tasa registrada para esta compra: 1 UYU = ${tasaCupPorUYU} CUP.`
+                : ''
+            : '';
+    ayuda.textContent = `Stock actual: ${stock} unidades.${costoActual}${tasaTexto}${conversion}`;
+}
+
+function validarAdministradorInventario() {
+    return Boolean(
+        usuarioActual?.esAdmin &&
+        window.auth?.currentUser?.email?.toLowerCase() === ADMIN_CORREO
+    );
+}
+
+async function registrarCompraInventario(event) {
+    event.preventDefault();
+    if (!validarAdministradorInventario()) {
+        alert('Solo la cuenta administradora puede registrar compras.');
+        return false;
+    }
+
+    const productoId = document.getElementById('compra-producto').value;
+    const cantidad = Number(document.getElementById('compra-cantidad').value);
+    const costoOriginal = Number(document.getElementById('compra-costo-unitario').value);
+    const moneda = document.getElementById('compra-moneda').value;
+    const proveedor = document.getElementById('compra-proveedor').value.trim();
+    const fechaValor = document.getElementById('compra-fecha').value;
+    const fechaCompra = fechaValor ? new Date(`${fechaValor}T12:00:00`).toISOString() : '';
+    const producto = obtenerProductos().find(item => item.id === productoId);
+    const tasa = Number(configTienda.tasaUYUPorUSD);
+    const tasaValida = Number.isFinite(tasa) && tasa > 0;
+    const tasaCupPorUYU = Number(document.getElementById('compra-tasa-cup').value);
+    const tasaCupValida = Number.isFinite(tasaCupPorUYU) && tasaCupPorUYU > 0;
+    const tasaAplicada = moneda === 'USD'
+        ? tasa
+        : moneda === 'CUP'
+            ? tasaCupValida ? 1 / tasaCupPorUYU : NaN
+            : 1;
+
+    if (!producto || !Number.isInteger(cantidad) || cantidad <= 0 ||
+        !Number.isFinite(costoOriginal) || costoOriginal <= 0 || !fechaCompra) {
+        alert('Selecciona un producto, una cantidad entera y un costo válido.');
+        return false;
+    }
+    if (!['UYU', 'USD', 'CUP'].includes(moneda)) {
+        alert('Selecciona una moneda válida para la compra.');
+        return false;
+    }
+    if (moneda === 'USD' && !tasaValida) {
+        alert('Configura primero una cotización USD válida.');
+        return false;
+    }
+    if (moneda === 'CUP' && !tasaCupValida) {
+        alert('Ingresa la tasa efectiva del momento: cuántos CUP equivalen a 1 UYU.');
+        return false;
+    }
+    if (!inventarioPrivadoCargado || errorInventarioPrivado) {
+        alert('No se pudo comprobar el inventario privado. Intenta nuevamente antes de registrar la compra.');
+        return false;
+    }
+
+    try {
+        const { collection, doc, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        const productoRef = doc(window.db, 'productos', productoId);
+        const inventarioRef = doc(window.db, 'inventario', productoId);
+        const compraRef = doc(collection(window.db, 'compras'));
+        const costoUnitarioUYU = costoOriginal * tasaAplicada;
+        const totalUYU = cantidad * costoUnitarioUYU;
+        const totalUSD = moneda === 'USD'
+            ? cantidad * costoOriginal
+            : tasaValida ? convertirUYUaUSD(totalUYU, tasa) : null;
+        const registradoEn = new Date().toISOString();
+
+        await runTransaction(window.db, async transaction => {
+            const snapshot = await transaction.get(productoRef);
+            const inventarioSnapshot = await transaction.get(inventarioRef);
+            if (!snapshot.exists()) throw new Error('PRODUCTO_NO_EXISTE');
+            const datos = snapshot.data();
+            const stockActual = Number(datos.stock) || 0;
+            const costoActual = Number(inventarioSnapshot.data()?.costoPromedioUYU);
+            if (stockActual > 0 && (!Number.isFinite(costoActual) || costoActual <= 0)) {
+                throw new Error('COSTO_INICIAL_REQUERIDO');
+            }
+
+            const nuevoStock = stockActual + cantidad;
+            const costoPromedioUYU = stockActual > 0
+                ? ((stockActual * costoActual) + (cantidad * costoUnitarioUYU)) / nuevoStock
+                : costoUnitarioUYU;
+            transaction.update(productoRef, { stock: nuevoStock });
+            transaction.set(inventarioRef, {
+                costoPromedioUYU,
+                costoActualizadoEn: registradoEn
+            });
+            transaction.set(compraRef, {
+                tipo: 'compra',
+                productoId,
+                productoNombre: datos.nombre || producto.nombre,
+                cantidad,
+                costoUnitarioOriginal: costoOriginal,
+                moneda,
+                tasaUYUPorUSD: tasaValida ? tasa : null,
+                tasaCUPPorUYU: moneda === 'CUP' ? tasaCupPorUYU : null,
+                costoUnitarioUYU,
+                totalUYU,
+                totalUSD,
+                proveedor,
+                fechaCompra,
+                registradoEn
+            });
+        });
+
+        document.getElementById('compra-cantidad').value = '';
+        document.getElementById('compra-costo-unitario').value = '';
+        document.getElementById('compra-proveedor').value = '';
+        document.getElementById('compra-tasa-cup').value = '';
+        actualizarAyudaInventario();
+        await cargarHistorialCompras();
+        alert('✅ Compra registrada, stock actualizado y costo promedio recalculado.');
+    } catch (error) {
+        console.error('No se pudo registrar la compra:', error);
+        const mensaje = error.message === 'COSTO_INICIAL_REQUERIDO'
+            ? 'Este producto ya tiene stock, pero todavía no tiene costo inicial. Regístralo en “Valorar stock que ya existe” y vuelve a intentar.'
+            : error.code === 'permission-denied'
+                ? 'Firestore no permitió registrar la compra. Verifica las reglas de productos, inventario privado y compras para la cuenta administradora.'
+                : 'No se pudo registrar la compra. Verifica la conexión y vuelve a intentarlo.';
+        alert(mensaje);
+    }
+    return false;
+}
+
+async function guardarCostoInventario(event) {
+    event.preventDefault();
+    if (!validarAdministradorInventario()) {
+        alert('Solo la cuenta administradora puede valorar el inventario.');
+        return false;
+    }
+
+    const productoId = document.getElementById('inventario-inicial-producto').value;
+    const costoOriginal = Number(document.getElementById('inventario-inicial-costo').value);
+    const moneda = document.getElementById('inventario-inicial-moneda').value;
+    const tasaUYUPorUSD = Number(configTienda.tasaUYUPorUSD);
+    const tasaUYUValida = Number.isFinite(tasaUYUPorUSD) && tasaUYUPorUSD > 0;
+    const tasaCUPPorUYU = Number(document.getElementById('inventario-inicial-tasa-cup').value);
+    const tasaCUPValida = Number.isFinite(tasaCUPPorUYU) && tasaCUPPorUYU > 0;
+    const producto = obtenerProductos().find(item => item.id === productoId);
+    if (!producto || !Number.isFinite(costoOriginal) || costoOriginal <= 0) {
+        alert('Selecciona un producto e ingresa un costo unitario válido.');
+        return false;
+    }
+    if (!['UYU', 'USD', 'CUP'].includes(moneda)) {
+        alert('Selecciona una moneda válida para el costo.');
+        return false;
+    }
+    if (moneda === 'USD' && !tasaUYUValida) {
+        alert('Configura primero una cotización USD válida.');
+        return false;
+    }
+    if (moneda === 'CUP' && !tasaCUPValida) {
+        alert('Ingresa la tasa efectiva del momento: cuántos CUP equivalen a 1 UYU.');
+        return false;
+    }
+    const costoUnitarioUYU = convertirCostoUnitarioAUYU(
+        costoOriginal,
+        moneda,
+        tasaUYUPorUSD,
+        tasaCUPPorUYU
+    );
+    if (costoUnitarioUYU === null) {
+        alert('No se pudo convertir el costo. Revisa el importe y las tasas.');
+        return false;
+    }
+    const costoActualEnMemoria = Number(costosInventarioPrivados[productoId]?.costoPromedioUYU);
+    const esCorreccion = Number.isFinite(costoActualEnMemoria) && costoActualEnMemoria > 0;
+    if (esCorreccion && !confirm(
+        `El costo promedio actual es ${formatearMontoUYU(costoActualEnMemoria)} por unidad. ` +
+        `Se cambiará a ${formatearMontoUYU(costoUnitarioUYU)}. El stock y las ventas pasadas no cambiarán. ¿Continuar?`
+    )) {
+        return false;
+    }
+
+    try {
+        if (!inventarioPrivadoCargado || errorInventarioPrivado) {
+            alert('No se pudo comprobar el inventario privado. Intenta nuevamente antes de valorar el stock.');
+            return false;
+        }
+        const { collection, doc, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        const productoRef = doc(window.db, 'productos', productoId);
+        const inventarioRef = doc(window.db, 'inventario', productoId);
+        const registroRef = doc(collection(window.db, 'compras'));
+        const registradoEn = new Date().toISOString();
+        await runTransaction(window.db, async transaction => {
+            const snapshot = await transaction.get(productoRef);
+            const inventarioSnapshot = await transaction.get(inventarioRef);
+            if (!snapshot.exists()) throw new Error('PRODUCTO_NO_EXISTE');
+            const datos = snapshot.data();
+            const stockActual = Number(datos.stock) || 0;
+            const costoActual = Number(inventarioSnapshot.data()?.costoPromedioUYU);
+            const tieneCostoActual = Number.isFinite(costoActual) && costoActual > 0;
+            if (tieneCostoActual !== esCorreccion) throw new Error('COSTO_CAMBIO_CONCURRENTE');
+            if (stockActual <= 0) throw new Error('SIN_STOCK');
+
+            transaction.set(inventarioRef, {
+                costoPromedioUYU: costoUnitarioUYU,
+                costoActualizadoEn: registradoEn
+            }, { merge: true });
+
+            if (tieneCostoActual) {
+                transaction.set(registroRef, {
+                    tipo: 'ajuste_costo_inventario',
+                    productoId,
+                    productoNombre: datos.nombre || producto.nombre,
+                    cantidadStock: stockActual,
+                    costoUnitarioAnteriorUYU: costoActual,
+                    costoUnitarioNuevoUYU: costoUnitarioUYU,
+                    costoUnitarioOriginal: costoOriginal,
+                    moneda,
+                    tasaUYUPorUSD: tasaUYUValida ? tasaUYUPorUSD : null,
+                    tasaCUPPorUYU: moneda === 'CUP' ? tasaCUPPorUYU : null,
+                    costoUnitarioUYU,
+                    fechaCompra: registradoEn,
+                    registradoEn
+                });
+            } else {
+                const totalUYU = stockActual * costoUnitarioUYU;
+                transaction.set(registroRef, {
+                    tipo: 'inventario_inicial',
+                    productoId,
+                    productoNombre: datos.nombre || producto.nombre,
+                    cantidad: stockActual,
+                    costoUnitarioOriginal: costoOriginal,
+                    moneda,
+                    tasaUYUPorUSD: tasaUYUValida ? tasaUYUPorUSD : null,
+                    tasaCUPPorUYU: moneda === 'CUP' ? tasaCUPPorUYU : null,
+                    costoUnitarioUYU,
+                    totalUYU,
+                    totalUSD: tasaUYUValida ? convertirUYUaUSD(totalUYU, tasaUYUPorUSD) : null,
+                    proveedor: '',
+                    fechaCompra: registradoEn,
+                    registradoEn
+                });
+            }
+        });
+
+        document.getElementById('inventario-inicial-costo').value = '';
+        document.getElementById('inventario-inicial-moneda').value = 'UYU';
+        document.getElementById('inventario-inicial-tasa-cup').value = '';
+        actualizarSelectoresInventario();
+        await cargarHistorialCompras();
+        alert(esCorreccion
+            ? '✅ Se corrigió el costo promedio. El stock y las ventas anteriores no cambiaron.'
+            : '✅ Se guardó el costo convertido del stock actual sin cambiar la cantidad.');
+    } catch (error) {
+        console.error('No se pudo guardar el costo del inventario:', error);
+        const mensaje = error.message === 'SIN_STOCK'
+            ? 'El producto no tiene stock que valorar.'
+            : error.message === 'COSTO_CAMBIO_CONCURRENTE'
+                ? 'El costo del producto cambió mientras editabas. Recarga el inventario y vuelve a intentarlo.'
+                : error.code === 'permission-denied'
+                    ? 'Firestore no permitió guardar el costo. Verifica las reglas de inventario y compras para la cuenta administradora.'
+                    : 'No se pudo guardar el costo. Verifica la conexión y vuelve a intentarlo.';
+        alert(mensaje);
+    }
+    return false;
+}
+
+async function cargarHistorialCompras() {
+    const contenedor = document.getElementById('historial-compras');
+    if (!contenedor || !validarAdministradorInventario()) return;
+    contenedor.textContent = 'Cargando historial...';
+    try {
+        const { collection, getDocs, limit, orderBy, query } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        const consulta = query(collection(window.db, 'compras'), orderBy('registradoEn', 'desc'), limit(30));
+        const snapshot = await getDocs(consulta);
+        if (snapshot.empty) {
+            contenedor.textContent = 'Todavía no hay compras registradas.';
+            return;
+        }
+
+        contenedor.replaceChildren();
+        snapshot.docs.forEach(documento => {
+            const compra = documento.data();
+            const linea = document.createElement('p');
+            linea.style.cssText = 'padding:0.65rem 0; border-bottom:1px solid #eee; font-size:0.9rem;';
+            const fecha = compra.fechaCompra ? new Date(compra.fechaCompra).toLocaleDateString('es-UY') : '—';
+            const tipo = compra.tipo === 'inventario_inicial'
+                ? 'Inventario inicial'
+                : compra.tipo === 'ajuste_costo_inventario' ? 'Corrección de costo' : 'Compra';
+            if (compra.tipo === 'ajuste_costo_inventario') {
+                const tasaCup = compra.moneda === 'CUP' && Number(compra.tasaCUPPorUYU) > 0
+                    ? ` · Tasa aplicada: 1 UYU = ${compra.tasaCUPPorUYU} CUP`
+                    : '';
+                linea.textContent = `${fecha} · ${tipo}: ${compra.productoNombre} · ${Number(compra.costoUnitarioAnteriorUYU).toFixed(2)} → ${Number(compra.costoUnitarioNuevoUYU).toFixed(2)} UYU/unidad · Stock sin cambios${tasaCup}`;
+                contenedor.appendChild(linea);
+                return;
+            }
+            const costoOriginal = `${compra.costoUnitarioOriginal} ${compra.moneda || 'UYU'}`;
+            const tasaCup = compra.moneda === 'CUP' && Number(compra.tasaCUPPorUYU) > 0
+                ? ` · Tasa aplicada: 1 UYU = ${compra.tasaCUPPorUYU} CUP`
+                : '';
+            linea.textContent = `${fecha} · ${tipo}: ${compra.cantidad} × ${compra.productoNombre} · ${costoOriginal}/unidad · Total ${Number(compra.totalUYU).toFixed(2)} UYU${tasaCup}${compra.proveedor ? ` · Proveedor: ${compra.proveedor}` : ''}`;
+            contenedor.appendChild(linea);
+        });
+    } catch (error) {
+        console.error('No se pudo cargar el historial de compras:', error);
+        contenedor.textContent = error.code === 'permission-denied'
+            ? 'Firestore no permitió leer compras. Las reglas deben permitir a la cuenta administradora consultar la colección compras.'
+            : 'No se pudo cargar el historial de compras. Intenta nuevamente.';
+    }
+}
+
+function fechaContableLocal(fecha = new Date()) {
+    return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+function establecerPeriodoContable(periodo) {
+    const desde = document.getElementById('contabilidad-desde');
+    const hasta = document.getElementById('contabilidad-hasta');
+    if (!desde || !hasta) return;
+    if (periodo === 'todo') {
+        desde.value = '';
+        hasta.value = '';
+    } else {
+        const hoy = new Date();
+        desde.value = fechaContableLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+        hasta.value = fechaContableLocal(hoy);
+    }
+    renderizarContabilidad();
+}
+
+function fechaDentroPeriodoContable(fecha, desde, hasta) {
+    const dia = typeof fecha === 'string' ? fecha.slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+    return (!desde || dia >= desde) && (!hasta || dia <= hasta);
+}
+
+function sumarImportes(registros, propiedad) {
+    return registros.reduce((total, registro) => {
+        const valor = Number(registro[propiedad]);
+        return total + (Number.isFinite(valor) ? valor : 0);
+    }, 0);
+}
+
+function sumarEquivalentesContables(registros, propiedad) {
+    if (registros.some(registro =>
+        registro[propiedad] === null ||
+        registro[propiedad] === undefined ||
+        !Number.isFinite(Number(registro[propiedad]))
+    )) return null;
+    return sumarImportes(registros, propiedad);
+}
+
+function tieneImporteFinito(registro, propiedad) {
+    return registro[propiedad] !== null &&
+        registro[propiedad] !== undefined &&
+        Number.isFinite(Number(registro[propiedad]));
+}
+
+function calcularComprasUSD(compras) {
+    let total = 0;
+    for (const compra of compras) {
+        if (tieneImporteFinito(compra, 'totalUSD')) {
+            total += Number(compra.totalUSD);
+            continue;
+        }
+        if (compra.moneda === 'USD') {
+            const cantidad = Number(compra.cantidad);
+            const costoUnitario = Number(compra.costoUnitarioOriginal);
+            if (!Number.isFinite(cantidad) || cantidad <= 0 ||
+                !Number.isFinite(costoUnitario) || costoUnitario <= 0) return null;
+            total += cantidad * costoUnitario;
+            continue;
+        }
+        const tasa = Number(compra.tasaUYUPorUSD);
+        const totalUYU = Number(compra.totalUYU);
+        if (!Number.isFinite(tasa) || tasa <= 1 ||
+            !Number.isFinite(totalUYU) || totalUYU < 0) return null;
+        total += totalUYU / tasa;
+    }
+    return total;
+}
+
+function formatearMontoContable(monto, moneda) {
+    return monto === null || monto === undefined || !Number.isFinite(Number(monto))
+        ? 'Sin cotización'
+        : moneda === 'USD' ? formatearMontoUSD(monto) : formatearMontoUYU(monto);
+}
+
+function crearTarjetaContable(titulo, importe, moneda, nota = '') {
+    const tarjeta = document.createElement('div');
+    tarjeta.style.cssText = 'background:#f8fafc; border:1px solid #e5e8ec; border-radius:8px; padding:0.9rem;';
+    const etiqueta = document.createElement('p');
+    etiqueta.style.cssText = 'font-size:0.85rem; color:#526174; margin-bottom:0.35rem;';
+    etiqueta.textContent = titulo;
+    const valor = document.createElement('strong');
+    valor.style.cssText = 'font-size:1.15rem; color:#0f3460;';
+    valor.textContent = formatearMontoContable(importe, moneda);
+    tarjeta.append(etiqueta, valor);
+    if (nota) {
+        const detalle = document.createElement('p');
+        detalle.style.cssText = 'font-size:0.78rem; color:#666; margin-top:0.35rem;';
+        detalle.textContent = nota;
+        tarjeta.appendChild(detalle);
+    }
+    return tarjeta;
+}
+
+function obtenerVentasContablesDelPeriodo(desde, hasta) {
+    const ventasConLibro = ventasContables.filter(venta =>
+        fechaDentroPeriodoContable(venta.fechaVenta || venta.fecha, desde, hasta)
+    );
+    const pedidosConLibro = new Set(ventasContables.map(venta => venta.pedidoId).filter(Boolean));
+    const estadosPagados = new Set(['pago_validado', 'en_proceso_entrega', 'entregado']);
+    const ventasHistoricasSinCosto = todosPedidos
+        .filter(pedido =>
+            estadosPagados.has(pedido.estado) &&
+            !pedidosConLibro.has(pedido.firestoreId) &&
+            fechaDentroPeriodoContable(pedido.pagoValidadoEn || pedido.fecha, desde, hasta)
+        )
+        .map(pedido => {
+            const totalUYU = Number(pedido.totalUYU ?? pedido.total) || 0;
+            const subtotalUYU = Number(pedido.subtotal) ||
+                (Array.isArray(pedido.productos)
+                    ? pedido.productos.reduce((total, item) => total + (Number(item.precio) || 0) * (Number(item.cantidad) || 0), 0)
+                    : 0);
+            const domicilioUYU = Number(pedido.costoEnvio) || 0;
+            const tasa = Number(pedido.cotizacionUYUPorUSD);
+            const tasaValida = Number.isFinite(tasa) && tasa > 0;
+            const monedaPago = pedido.monedaPago === 'USD' ? 'USD' : 'UYU';
+            const totalUSD = pedido.totalUSD !== null && pedido.totalUSD !== undefined &&
+                Number.isFinite(Number(pedido.totalUSD))
+                ? Number(pedido.totalUSD)
+                : tasaValida ? convertirUYUaUSD(totalUYU, tasa) : null;
+            const montoCobrado = monedaPago === 'USD'
+                ? (pedido.totalPago ?? totalUSD) === null ? null : Number(pedido.totalPago ?? totalUSD)
+                : Number(pedido.totalPago ?? totalUYU);
+            return {
+                pedidoId: pedido.firestoreId,
+                pedidoNumero: pedido.id || pedido.firestoreId,
+                fechaVenta: pedido.pagoValidadoEn || pedido.fecha,
+                clienteNombre: pedido.clienteNombre || '',
+                monedaPago,
+                montoCobrado,
+                ventaProductosUYU: subtotalUYU,
+                ventaProductosUSD: tasaValida ? convertirUYUaUSD(subtotalUYU, tasa) : null,
+                cobroDomicilioUYU: domicilioUYU,
+                cobroDomicilioUSD: tasaValida ? convertirUYUaUSD(domicilioUYU, tasa) : null,
+                totalVentaUYU: totalUYU,
+                totalVentaUSD: totalUSD,
+                costoVentasUYU: null,
+                costoVentasUSD: null,
+                utilidadBrutaUYU: null,
+                utilidadBrutaUSD: null,
+                costosSnapshot: null,
+                productos: Array.isArray(pedido.productos) ? pedido.productos : [],
+                cotizacionUYUPorUSD: tasaValida ? tasa : null
+            };
+        });
+    return {
+        ventas: ventasConLibro.concat(ventasHistoricasSinCosto),
+        ventasSinCosto: ventasHistoricasSinCosto.length +
+            ventasConLibro.filter(venta => !Array.isArray(venta.costosSnapshot) ||
+                !tieneImporteFinito(venta, 'costoVentasUYU')).length
+    };
+}
+
+function renderizarHistorialVentasContables(ventas) {
+    const contenedor = document.getElementById('historial-ventas-contables');
+    if (!contenedor) return;
+    if (!ventas.length) {
+        contenedor.textContent = 'No hay ventas pagadas en este período.';
+        renderizarDetalleProductosContables([]);
+        return;
+    }
+
+    const tabla = document.createElement('table');
+    tabla.style.cssText = 'width:100%; border-collapse:collapse; min-width:720px; font-size:0.88rem;';
+    const encabezado = document.createElement('thead');
+    encabezado.innerHTML = '<tr><th>Fecha</th><th>Pedido</th><th>Productos</th><th>Domicilio</th><th>Costo vendido</th><th>Ganancia bruta</th></tr>';
+    tabla.appendChild(encabezado);
+    const cuerpo = document.createElement('tbody');
+    ventas.slice().sort((a, b) => String(b.fechaVenta || '').localeCompare(String(a.fechaVenta || ''))).forEach(venta => {
+        const fila = document.createElement('tr');
+        fila.style.borderTop = '1px solid #e5e8ec';
+        const valores = [
+            venta.fechaVenta ? new Date(venta.fechaVenta).toLocaleDateString('es-UY') : '—',
+            venta.pedidoNumero || venta.pedidoId || '—',
+            formatearMontoContable(venta.ventaProductosUYU, 'UYU'),
+            formatearMontoContable(venta.cobroDomicilioUYU, 'UYU'),
+            Array.isArray(venta.costosSnapshot)
+                ? formatearMontoContable(venta.costoVentasUYU, 'UYU')
+                : 'Sin costo histórico',
+            Array.isArray(venta.costosSnapshot)
+                ? formatearMontoContable(venta.utilidadBrutaUYU, 'UYU')
+                : 'Sin costo histórico'
+        ];
+        valores.forEach(valor => {
+            const celda = document.createElement('td');
+            celda.style.cssText = 'padding:0.65rem; text-align:left;';
+            celda.textContent = valor;
+            fila.appendChild(celda);
+        });
+        cuerpo.appendChild(fila);
+    });
+    tabla.appendChild(cuerpo);
+    const desplazable = document.createElement('div');
+    desplazable.style.overflowX = 'auto';
+    desplazable.appendChild(tabla);
+    contenedor.replaceChildren(desplazable);
+    renderizarDetalleProductosContables(ventas);
+}
+
+function renderizarDetalleProductosContables(ventas) {
+    const contenedor = document.getElementById('detalle-productos-contables');
+    if (!contenedor) return;
+    if (!ventas.length) {
+        contenedor.textContent = 'No hay productos vendidos en este período.';
+        return;
+    }
+
+    const tabla = document.createElement('table');
+    tabla.style.cssText = 'width:100%; border-collapse:collapse; min-width:900px; font-size:0.88rem;';
+    const encabezado = document.createElement('thead');
+    encabezado.innerHTML = '<tr><th>Fecha</th><th>Pedido</th><th>Producto</th><th>Cantidad</th><th>Venta (UYU / USD)</th><th>Costo (UYU / USD)</th><th>Ganancia bruta (UYU / USD)</th></tr>';
+    tabla.appendChild(encabezado);
+    const cuerpo = document.createElement('tbody');
+    const ventasOrdenadas = ventas.slice().sort((a, b) =>
+        String(b.fechaVenta || '').localeCompare(String(a.fechaVenta || ''))
+    );
+
+    ventasOrdenadas.forEach(venta => {
+        const lineas = Array.isArray(venta.costosSnapshot)
+            ? venta.costosSnapshot
+            : Array.isArray(venta.productos) ? venta.productos : [];
+        lineas.forEach(linea => {
+            const cantidad = Number(linea.cantidad);
+            const precioUnitario = Number(linea.precioUnitarioUYU ?? linea.precio);
+            const subtotalVenta = tieneImporteFinito(linea, 'subtotalVentaUYU')
+                ? Number(linea.subtotalVentaUYU)
+                : Number.isFinite(cantidad) && Number.isFinite(precioUnitario)
+                    ? cantidad * precioUnitario
+                    : null;
+            const costoTotal = tieneImporteFinito(linea, 'costoTotalUYU')
+                ? Number(linea.costoTotalUYU)
+                : null;
+            const ganancia = subtotalVenta !== null && costoTotal !== null
+                ? subtotalVenta - costoTotal
+                : null;
+            const tasa = Number(venta.cotizacionUYUPorUSD);
+            const tasaValida = Number.isFinite(tasa) && tasa > 0;
+            const ventaUSD = subtotalVenta !== null && tasaValida
+                ? convertirUYUaUSD(subtotalVenta, tasa)
+                : null;
+            const costoUSD = costoTotal !== null && tasaValida
+                ? convertirUYUaUSD(costoTotal, tasa)
+                : null;
+            const gananciaUSD = ganancia !== null && tasaValida
+                ? convertirUYUaUSD(ganancia, tasa)
+                : null;
+            const fila = document.createElement('tr');
+            fila.style.borderTop = '1px solid #e5e8ec';
+            const valores = [
+                venta.fechaVenta ? new Date(venta.fechaVenta).toLocaleDateString('es-UY') : '—',
+                venta.pedidoNumero || venta.pedidoId || '—',
+                linea.productoNombre || linea.nombre || 'Producto sin nombre',
+                Number.isFinite(cantidad) ? String(cantidad) : '—',
+                `${formatearMontoContable(subtotalVenta, 'UYU')} / ${formatearMontoContable(ventaUSD, 'USD')}`,
+                costoTotal === null
+                    ? 'Sin costo histórico'
+                    : `${formatearMontoContable(costoTotal, 'UYU')} / ${formatearMontoContable(costoUSD, 'USD')}`,
+                ganancia === null
+                    ? 'Sin costo histórico'
+                    : `${formatearMontoContable(ganancia, 'UYU')} / ${formatearMontoContable(gananciaUSD, 'USD')}`
+            ];
+            valores.forEach(valor => {
+                const celda = document.createElement('td');
+                celda.style.cssText = 'padding:0.65rem; text-align:left;';
+                celda.textContent = valor;
+                fila.appendChild(celda);
+            });
+            cuerpo.appendChild(fila);
+        });
+    });
+
+    if (!cuerpo.childElementCount) {
+        contenedor.textContent = 'No hay detalle de productos disponible en este período.';
+        return;
+    }
+    tabla.appendChild(cuerpo);
+    const desplazable = document.createElement('div');
+    desplazable.style.overflowX = 'auto';
+    desplazable.appendChild(tabla);
+    contenedor.replaceChildren(desplazable);
+}
+
+function renderizarContabilidad() {
+    const resumen = document.getElementById('resumen-contable');
+    const estado = document.getElementById('estado-contabilidad');
+    if (!resumen || !estado || !validarAdministradorInventario()) return;
+
+    const desde = document.getElementById('contabilidad-desde')?.value || '';
+    const hasta = document.getElementById('contabilidad-hasta')?.value || '';
+    if (desde && hasta && desde > hasta) {
+        estado.textContent = 'La fecha “Desde” debe ser anterior o igual a “Hasta”.';
+        resumen.replaceChildren();
+        document.getElementById('avisos-contabilidad').textContent = '';
+        renderizarHistorialVentasContables([]);
+        renderizarHistorialGastos([]);
+        document.getElementById('resumen-compras-contable').textContent = 'Corrige el rango de fechas para ver las compras.';
+        return;
+    }
+    if (errorLecturaContabilidad) {
+        estado.textContent = `${errorLecturaContabilidad} No se muestra un resumen parcial; revisa los permisos de Firebase y vuelve a cargar.`;
+        resumen.replaceChildren();
+        document.getElementById('avisos-contabilidad').textContent = '';
+        renderizarHistorialVentasContables([]);
+        renderizarHistorialGastos([]);
+        document.getElementById('resumen-compras-contable').textContent = 'No se pudieron cargar las compras.';
+        return;
+    }
+
+    const ventasResultado = obtenerVentasContablesDelPeriodo(desde, hasta);
+    const ventas = ventasResultado.ventas;
+    const ventasCompletas = ventas.filter(venta =>
+        Array.isArray(venta.costosSnapshot) &&
+        tieneImporteFinito(venta, 'costoVentasUYU') &&
+        tieneImporteFinito(venta, 'utilidadBrutaUYU')
+    );
+    const gastos = gastosContables.filter(gasto => fechaDentroPeriodoContable(gasto.fecha, desde, hasta));
+    const compras = comprasContables.filter(compra =>
+        compra.tipo === 'compra' && fechaDentroPeriodoContable(compra.fechaCompra, desde, hasta)
+    );
+
+    const recibosUYU = sumarEquivalentesContables(ventas.filter(venta => venta.monedaPago !== 'USD'), 'montoCobrado');
+    const recibosUSD = sumarEquivalentesContables(ventas.filter(venta => venta.monedaPago === 'USD'), 'montoCobrado');
+    const ventasProductosUYU = sumarImportes(ventas, 'ventaProductosUYU');
+    const ventasProductosUSD = sumarEquivalentesContables(ventas, 'ventaProductosUSD');
+    const domicilioUYU = sumarImportes(ventas, 'cobroDomicilioUYU');
+    const domicilioUSD = sumarEquivalentesContables(ventas, 'cobroDomicilioUSD');
+    const costoVentasUYU = sumarImportes(ventasCompletas, 'costoVentasUYU');
+    const costoVentasUSD = sumarEquivalentesContables(ventasCompletas, 'costoVentasUSD');
+    const gananciaBrutaUYU = sumarImportes(ventasCompletas, 'utilidadBrutaUYU');
+    const gananciaBrutaUSD = sumarEquivalentesContables(ventasCompletas, 'utilidadBrutaUSD');
+    const gastosUYU = sumarImportes(gastos, 'totalUYU');
+    const gastosUSD = sumarEquivalentesContables(gastos, 'totalUSD');
+    const comprasUYU = sumarImportes(compras, 'totalUYU');
+    const comprasUSD = calcularComprasUSD(compras);
+    const flujoCajaUYU = sumarImportes(ventas, 'totalVentaUYU') - comprasUYU - gastosUYU;
+    const totalVentasUSD = sumarEquivalentesContables(ventas, 'totalVentaUSD');
+    const flujoCajaUSD = totalVentasUSD === null || comprasUSD === null || gastosUSD === null
+        ? null
+        : totalVentasUSD - comprasUSD - gastosUSD;
+    const resultadoNetoUSD = gananciaBrutaUSD === null || gastosUSD === null
+        ? null
+        : gananciaBrutaUSD - gastosUSD;
+
+    resumen.replaceChildren(
+        crearTarjetaContable('Cobrado en UYU', recibosUYU, 'UYU', 'Importe pagado realmente en pesos'),
+        crearTarjetaContable('Cobrado en USD', recibosUSD, 'USD', 'Importe pagado realmente en dólares'),
+        crearTarjetaContable('Ventas de productos', ventasProductosUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(ventasProductosUSD, 'USD')}`),
+        crearTarjetaContable('Envío a domicilio cobrado', domicilioUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(domicilioUSD, 'USD')}`),
+        crearTarjetaContable('Costo de venta registrado', costoVentasUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(costoVentasUSD, 'USD')}${ventasResultado.ventasSinCosto ? ` · ${ventasResultado.ventasSinCosto} pedido(s) sin costo histórico` : ''}`),
+        crearTarjetaContable('Ganancia bruta conocida (parcial)', gananciaBrutaUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(gananciaBrutaUSD, 'USD')}`),
+        crearTarjetaContable('Gastos operativos', gastosUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(gastosUSD, 'USD')}`),
+        crearTarjetaContable('Resultado neto conocido (parcial)', gananciaBrutaUYU - gastosUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(resultadoNetoUSD, 'USD')}`),
+        crearTarjetaContable('Compras de mercadería', comprasUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(comprasUSD, 'USD')}`),
+        crearTarjetaContable('Flujo de caja', flujoCajaUYU, 'UYU', `Equivalente histórico: ${formatearMontoContable(flujoCajaUSD, 'USD')}`)
+    );
+
+    const desdeTexto = desde || 'inicio';
+    const hastaTexto = hasta || 'hoy';
+    estado.textContent = `Período: ${desdeTexto} a ${hastaTexto}. ${ventas.length} pedido(s) con pago validado, ${gastos.length} gasto(s) y ${compras.length} compra(s) de mercadería.`;
+
+    const avisos = document.getElementById('avisos-contabilidad');
+    if (avisos) {
+        avisos.textContent = ventasResultado.ventasSinCosto > 0
+            ? `${ventasResultado.ventasSinCosto} pedido(s) histórico(s) no tiene(n) costo guardado al validar el pago. Sus ventas se incluyen, pero no se inventa el costo ni se suman a la ganancia conocida.`
+            : '';
+    }
+    renderizarHistorialVentasContables(ventas);
+    renderizarHistorialGastos(gastos);
+    renderizarResumenComprasContables(compras, desde, hasta);
+}
+
+function renderizarHistorialGastos(gastos) {
+    const contenedor = document.getElementById('historial-gastos');
+    if (!contenedor) return;
+    if (!gastos.length) {
+        contenedor.textContent = 'No hay gastos registrados en este período.';
+        return;
+    }
+    contenedor.replaceChildren();
+    gastos.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).forEach(gasto => {
+        const fila = document.createElement('p');
+        fila.style.cssText = 'padding:0.65rem 0; border-bottom:1px solid #eee; font-size:0.9rem;';
+        fila.textContent = `${gasto.fecha || '—'} · ${gasto.categoria || 'Otro'} · ${gasto.descripcion || ''} · ${formatearMontoContable(gasto.montoOriginal, gasto.moneda)}${gasto.proveedor ? ` · ${gasto.proveedor}` : ''}`;
+        contenedor.appendChild(fila);
+    });
+}
+
+function renderizarResumenComprasContables(compras, desde, hasta) {
+    const contenedor = document.getElementById('resumen-compras-contable');
+    if (!contenedor) return;
+    const totalUYU = sumarImportes(compras, 'totalUYU');
+    const totalUSD = calcularComprasUSD(compras);
+    const resumen = document.createElement('p');
+    resumen.textContent = compras.length
+        ? `${compras.length} compra(s) de mercadería · ${formatearMontoUYU(totalUYU)} · Equivalente histórico: ${formatearMontoContable(totalUSD, 'USD')}`
+        : `No hay compras de mercadería entre ${desde || 'el inicio'} y ${hasta || 'hoy'}.`;
+    contenedor.replaceChildren(resumen);
+}
+
+function actualizarReporteContable(event) {
+    if (event) event.preventDefault();
+    renderizarContabilidad();
+    return false;
+}
+
+function actualizarAyudaGasto() {
+    const ayuda = document.getElementById('ayuda-gasto');
+    if (!ayuda) return;
+    const monto = Number(document.getElementById('gasto-monto')?.value);
+    const moneda = document.getElementById('gasto-moneda')?.value || 'UYU';
+    const tasa = Number(configTienda.tasaUYUPorUSD);
+    if (!Number.isFinite(monto) || monto <= 0) {
+        ayuda.textContent = tasa > 0 ? `Cotización disponible: 1 USD = ${tasa} UYU.` : 'Ingresa un importe. No hay cotización USD disponible.';
+        return;
+    }
+    if (moneda === 'USD' && (!Number.isFinite(tasa) || tasa <= 0)) {
+        ayuda.textContent = 'Configura una cotización USD válida antes de registrar un gasto en dólares.';
+        return;
+    }
+    const totalUYU = moneda === 'USD' ? monto * tasa : monto;
+    const totalUSD = tasa > 0 ? (moneda === 'USD' ? monto : monto / tasa) : null;
+    ayuda.textContent = `Equivale a ${formatearMontoUYU(totalUYU)}${totalUSD === null ? '' : ` · ${formatearMontoUSD(totalUSD)} al cambio de hoy`}.`;
+}
+
+async function registrarGastoContable(event) {
+    event.preventDefault();
+    if (!validarAdministradorInventario()) {
+        alert('Solo la cuenta administradora puede registrar gastos.');
+        return false;
+    }
+    const fecha = document.getElementById('gasto-fecha').value;
+    const categoria = document.getElementById('gasto-categoria').value;
+    const descripcion = document.getElementById('gasto-descripcion').value.trim();
+    const montoOriginal = Number(document.getElementById('gasto-monto').value);
+    const moneda = document.getElementById('gasto-moneda').value;
+    const proveedor = document.getElementById('gasto-proveedor').value.trim();
+    const tasa = Number(configTienda.tasaUYUPorUSD);
+    if (!fecha || !categoria || !descripcion || descripcion.length > 200 ||
+        !Number.isFinite(montoOriginal) || montoOriginal <= 0 ||
+        !['UYU', 'USD'].includes(moneda)) {
+        alert('Completa fecha, categoría, descripción e importe válido.');
+        return false;
+    }
+    if (moneda === 'USD' && (!Number.isFinite(tasa) || tasa <= 0)) {
+        alert('Configura primero una cotización USD válida para registrar gastos en dólares.');
+        return false;
+    }
+
+    const totalUYU = moneda === 'USD' ? montoOriginal * tasa : montoOriginal;
+    const totalUSD = Number.isFinite(tasa) && tasa > 0
+        ? moneda === 'USD' ? montoOriginal : convertirUYUaUSD(montoOriginal, tasa)
+        : null;
+    try {
+        const { addDoc, collection } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        await addDoc(collection(window.db, 'gastos'), {
+            fecha,
+            categoria,
+            descripcion,
+            proveedor,
+            moneda,
+            montoOriginal,
+            tasaUYUPorUSD: Number.isFinite(tasa) && tasa > 0 ? tasa : null,
+            totalUYU,
+            totalUSD,
+            registradoEn: new Date().toISOString()
+        });
+        document.getElementById('gasto-descripcion').value = '';
+        document.getElementById('gasto-monto').value = '';
+        document.getElementById('gasto-proveedor').value = '';
+        actualizarAyudaGasto();
+        alert('✅ Gasto registrado.');
+    } catch (error) {
+        console.error('No se pudo registrar el gasto:', error);
+        alert(error.code === 'permission-denied'
+            ? 'Firebase no permitió registrar el gasto. Verifica las reglas de la colección gastos.'
+            : 'No se pudo registrar el gasto. Verifica la conexión y vuelve a intentarlo.');
+    }
+    return false;
 }
 
 
@@ -1415,6 +2867,7 @@ function editarProducto(id) {
     document.getElementById('producto-nombre').value = producto.nombre;
     document.getElementById('producto-descripcion').value = producto.descripcion || '';
     document.getElementById('producto-precio').value = producto.precio;
+    document.getElementById('producto-stock').value = producto.stock || 0;
     document.getElementById('titulo-form-producto').textContent = 'Editar Producto';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1986,29 +3439,206 @@ async function cambiarEstadoPedido(idPedido, nuevoEstado) {
     if (!confirm(`¿Cambiar estado a: ${estadoTexto}?`)) return;
 
     try {
-        const { doc, updateDoc, getDocs, collection, query, where } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
-
-        if (nuevoEstado === 'pago_validado' && todosPedidos[indice].estado !== 'pago_validado') {
-            const pedido = todosPedidos[indice];
-            for (const item of pedido.productos) {
-                const productosRef = collection(window.db, "productos");
-                const q = query(productosRef, where("nombre", "==", item.nombre));
-                const snapshot = await getDocs(q);
-                if (!snapshot.empty) {
-                    const docProd = snapshot.docs[0];
-                    const datos = docProd.data();
-                    await updateDoc(docProd.ref, {
-                        stock: Math.max(0, (datos.stock || 0) - item.cantidad)
-                    });
-                }
+        const pedido = todosPedidos[indice];
+        if (nuevoEstado === 'pago_validado') {
+            await validarPagoYRegistrarVenta(pedido);
+        } else {
+            const { doc, updateDoc } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+            const cambiosEstado = { estado: nuevoEstado };
+            if (nuevoEstado === 'entregado') {
+                const ahora = new Date();
+                const expiraEn = new Date(ahora);
+                expiraEn.setDate(expiraEn.getDate() + 10);
+                cambiosEstado.fechaEntregado = ahora.toISOString();
+                cambiosEstado.expiraEn = expiraEn.toISOString();
             }
+            await updateDoc(doc(window.db, "pedidos", pedido.firestoreId), cambiosEstado);
         }
-
-        await updateDoc(doc(window.db, "pedidos", todosPedidos[indice].firestoreId), { estado: nuevoEstado });
         alert('✅ Estado actualizado');
     } catch (error) {
         console.error('No se pudo actualizar el estado del pedido:', error);
-        alert('No se pudo actualizar el pedido. Verifica los permisos de administrador e inténtalo nuevamente.');
+        const mensaje = error.message.startsWith('COSTO_NO_REGISTRADO:')
+            ? `No se puede validar el pago: registra primero el costo privado de ${error.message.split(':')[1]} en Compras e inventario.`
+            : error.message === 'STOCK_INSUFICIENTE'
+                ? 'No se puede validar el pago porque el stock actual no alcanza para este pedido. Revisa el inventario.'
+                : error.message === 'VENTA_YA_REGISTRADA'
+                    ? 'La venta ya tiene un asiento contable; no se volvió a descontar el stock.'
+                : error.message === 'TOTAL_PEDIDO_INVALIDO'
+                    ? 'No se pudo conciliar el total del pedido con sus productos y envío. Revisa el pedido antes de contabilizarlo.'
+                    : error.message === 'PEDIDO_NO_PENDIENTE'
+                        ? 'Este pedido ya no está pendiente de validación.'
+                        : 'No se pudo actualizar el pedido. Verifica los permisos de administrador e inténtalo nuevamente.';
+        alert(mensaje);
+    }
+}
+
+async function validarPagoYRegistrarVenta(pedido) {
+    if (!validarAdministradorInventario()) throw new Error('ADMIN_REQUERIDO');
+    const { doc, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+    const pedidoRef = doc(window.db, 'pedidos', pedido.firestoreId);
+    const ventaRef = doc(window.db, 'contabilidadVentas', pedido.firestoreId);
+    const fechaVenta = new Date().toISOString();
+
+    await runTransaction(window.db, async transaction => {
+        const pedidoSnapshot = await transaction.get(pedidoRef);
+        const ventaSnapshot = await transaction.get(ventaRef);
+        if (!pedidoSnapshot.exists()) throw new Error('PEDIDO_NO_EXISTE');
+        if (ventaSnapshot.exists()) throw new Error('VENTA_YA_REGISTRADA');
+        const datosPedido = pedidoSnapshot.data();
+        if (datosPedido.estado !== 'pendiente_validacion') throw new Error('PEDIDO_NO_PENDIENTE');
+        if (!Array.isArray(datosPedido.productos) || datosPedido.productos.length === 0) {
+            throw new Error('TOTAL_PEDIDO_INVALIDO');
+        }
+
+        const productosAgrupados = new Map();
+        const lineasVenta = datosPedido.productos.map(item => {
+            const cantidad = Number(item.cantidad);
+            const precioUnitarioUYU = Number(item.precio);
+            if (!item.id || !Number.isInteger(cantidad) || cantidad <= 0 ||
+                !Number.isFinite(precioUnitarioUYU) || precioUnitarioUYU <= 0) {
+                throw new Error('TOTAL_PEDIDO_INVALIDO');
+            }
+            const agrupado = productosAgrupados.get(item.id) || { cantidad: 0, nombre: item.nombre || '' };
+            agrupado.cantidad += cantidad;
+            productosAgrupados.set(item.id, agrupado);
+            return {
+                productoId: item.id,
+                productoNombre: item.nombre || '',
+                cantidad,
+                precioUnitarioUYU,
+                subtotalVentaUYU: precioUnitarioUYU * cantidad
+            };
+        });
+
+        const referenciasInventario = [];
+        for (const [productoId, datos] of productosAgrupados) {
+            const productoRef = doc(window.db, 'productos', productoId);
+            const inventarioRef = doc(window.db, 'inventario', productoId);
+            const productoSnapshot = await transaction.get(productoRef);
+            const inventarioSnapshot = await transaction.get(inventarioRef);
+            if (!productoSnapshot.exists()) throw new Error('PRODUCTO_NO_EXISTE');
+            const stockActual = Number(productoSnapshot.data().stock) || 0;
+            if (stockActual < datos.cantidad) throw new Error('STOCK_INSUFICIENTE');
+            const costoUnitarioUYU = Number(inventarioSnapshot.data()?.costoPromedioUYU);
+            if (!Number.isFinite(costoUnitarioUYU) || costoUnitarioUYU <= 0) {
+                throw new Error(`COSTO_NO_REGISTRADO:${productoSnapshot.data().nombre || datos.nombre || productoId}`);
+            }
+            datos.productoRef = productoRef;
+            datos.stockActual = stockActual;
+            datos.costoUnitarioUYU = costoUnitarioUYU;
+            referenciasInventario.push({ productoId, datos });
+        }
+
+        for (const linea of lineasVenta) {
+            const datos = productosAgrupados.get(linea.productoId);
+            linea.costoUnitarioUYU = datos.costoUnitarioUYU;
+            linea.costoTotalUYU = datos.costoUnitarioUYU * linea.cantidad;
+        }
+
+        const subtotalProductosUYU = lineasVenta.reduce((total, item) => total + item.subtotalVentaUYU, 0);
+        const costoEnvioUYU = Number(datosPedido.costoEnvio) || 0;
+        const totalVentaUYU = Number(datosPedido.totalUYU ?? datosPedido.total);
+        if (!Number.isFinite(totalVentaUYU) || totalVentaUYU <= 0 ||
+            Math.abs(totalVentaUYU - subtotalProductosUYU - costoEnvioUYU) > 0.02) {
+            throw new Error('TOTAL_PEDIDO_INVALIDO');
+        }
+
+        const cotizacion = Number(datosPedido.cotizacionUYUPorUSD);
+        const cotizacionValida = Number.isFinite(cotizacion) && cotizacion > 0;
+        const subtotalProductosUSD = cotizacionValida ? convertirUYUaUSD(subtotalProductosUYU, cotizacion) : null;
+        const costoEnvioUSD = cotizacionValida ? convertirUYUaUSD(costoEnvioUYU, cotizacion) : null;
+        const costoVentasUYU = lineasVenta.reduce((total, item) => total + item.costoTotalUYU, 0);
+        const costoVentasUSD = cotizacionValida ? convertirUYUaUSD(costoVentasUYU, cotizacion) : null;
+        const totalVentaUSD = datosPedido.totalUSD !== null && datosPedido.totalUSD !== undefined &&
+            Number.isFinite(Number(datosPedido.totalUSD))
+            ? Number(datosPedido.totalUSD)
+            : cotizacionValida ? convertirUYUaUSD(totalVentaUYU, cotizacion) : null;
+        const monedaPago = datosPedido.monedaPago === 'USD' ? 'USD' : 'UYU';
+        const montoCobrado = monedaPago === 'USD'
+            ? (datosPedido.totalPago ?? totalVentaUSD) === null
+                ? null
+                : Number(datosPedido.totalPago ?? totalVentaUSD)
+            : Number(datosPedido.totalPago ?? totalVentaUYU);
+        if (!Number.isFinite(montoCobrado) || montoCobrado <= 0 ||
+            (monedaPago === 'USD' && (!cotizacionValida || totalVentaUSD === null))) {
+            throw new Error('TOTAL_PEDIDO_INVALIDO');
+        }
+
+        for (const { datos } of referenciasInventario) {
+            transaction.update(datos.productoRef, {
+                stock: datos.stockActual - datos.cantidad
+            });
+        }
+        transaction.update(pedidoRef, {
+            estado: 'pago_validado',
+            pagoValidadoEn: fechaVenta
+        });
+        transaction.set(ventaRef, {
+            version: 1,
+            pedidoId: pedido.firestoreId,
+            pedidoNumero: datosPedido.id || pedido.id || pedido.firestoreId,
+            fechaVenta,
+            fechaPedido: datosPedido.fecha || '',
+            clienteNombre: datosPedido.clienteNombre || '',
+            monedaPago,
+            montoCobrado,
+            cotizacionUYUPorUSD: cotizacionValida ? cotizacion : null,
+            ventaProductosUYU: subtotalProductosUYU,
+            ventaProductosUSD: subtotalProductosUSD,
+            cobroDomicilioUYU: costoEnvioUYU,
+            cobroDomicilioUSD: costoEnvioUSD,
+            totalVentaUYU,
+            totalVentaUSD,
+            costoVentasUYU,
+            costoVentasUSD,
+            utilidadBrutaUYU: subtotalProductosUYU - costoVentasUYU,
+            utilidadBrutaUSD: subtotalProductosUSD === null || costoVentasUSD === null
+                ? null
+                : subtotalProductosUSD - costoVentasUSD,
+            costosSnapshot: lineasVenta
+        });
+    });
+}
+
+async function limpiarPedidosEntregadosAntiguos() {
+    if (!usuarioActual?.esAdmin) {
+        return alert('Solo el administrador puede eliminar pedidos.');
+    }
+
+    const ahora = Date.now();
+    const antiguedadPermitida = 10 * 24 * 60 * 60 * 1000;
+    const entregadosSinFecha = todosPedidos.filter(pedido =>
+        pedido.estado === 'entregado' &&
+        (!pedido.fechaEntregado || !Number.isFinite(new Date(pedido.fechaEntregado).getTime()))
+    );
+    const antiguos = todosPedidos.filter(pedido => {
+        if (pedido.estado !== 'entregado' || !pedido.fechaEntregado) return false;
+        const fecha = new Date(pedido.fechaEntregado).getTime();
+        return Number.isFinite(fecha) && (ahora - fecha) >= antiguedadPermitida;
+    });
+
+    if (antiguos.length === 0) {
+        return alert(entregadosSinFecha.length > 0
+            ? `No se borró ningún pedido: ${entregadosSinFecha.length} pedido${entregadosSinFecha.length === 1 ? '' : 's'} entregado${entregadosSinFecha.length === 1 ? '' : 's'} no tiene fecha de entrega guardada.`
+            : 'No hay pedidos entregados con más de 10 días.');
+    }
+
+    const avisoSinFecha = entregadosSinFecha.length > 0
+        ? ` Además, se conservarán ${entregadosSinFecha.length} pedido${entregadosSinFecha.length === 1 ? '' : 's'} sin fecha de entrega registrada.`
+        : '';
+    if (!confirm(`¿Eliminar permanentemente ${antiguos.length} pedido${antiguos.length === 1 ? '' : 's'} entregado${antiguos.length === 1 ? '' : 's'} hace más de 10 días? Esta acción no se puede deshacer.${avisoSinFecha}`)) {
+        return;
+    }
+
+    try {
+        const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js");
+        for (const pedido of antiguos) {
+            await deleteDoc(doc(window.db, "pedidos", pedido.firestoreId));
+        }
+        alert(`✅ Se eliminaron ${antiguos.length} pedido${antiguos.length === 1 ? '' : 's'} antiguo${antiguos.length === 1 ? '' : 's'}.`);
+    } catch (error) {
+        console.error('No se pudieron eliminar los pedidos antiguos:', error);
+        alert('No se pudieron eliminar los pedidos. Verifica los permisos de administrador e inténtalo nuevamente.');
     }
 }
 
@@ -2021,6 +3651,14 @@ function filtrarPedidosAdmin(estado) {
 // ==============================================
 // NAVEGACIÓN Y CONTROL DE PANTALLAS
 // ==============================================
+function alternarMenuAdmin() {
+    const panel = document.getElementById('admin-menu-secciones');
+    const boton = document.getElementById('admin-menu-toggle');
+    if (!panel || !boton) return;
+    const abierto = panel.classList.toggle('oculto') === false;
+    boton.setAttribute('aria-expanded', String(abierto));
+}
+
 function actualizarMenu() {
     const menu = document.getElementById('menu-navegacion');
     if (!menu) return;
@@ -2033,8 +3671,15 @@ function actualizarMenu() {
         `;
     } else if (usuarioActual.esAdmin) {
         menu.innerHTML = `
-            <button onclick="mostrarPantalla('admin-productos')" id="nav-admin-productos">⚙️ Productos</button>
-            <button onclick="mostrarPantalla('admin-pedidos')" id="nav-admin-pedidos">📦 Pedidos</button>
+            <div class="admin-menu-wrap">
+                <button type="button" class="admin-menu-toggle" id="admin-menu-toggle" aria-controls="admin-menu-secciones" aria-expanded="false" onclick="alternarMenuAdmin()">☰ Administración</button>
+                <div id="admin-menu-secciones" class="admin-menu-panel oculto">
+                    <button onclick="mostrarPantalla('admin-productos')" id="nav-admin-productos">⚙️ Productos</button>
+                    <button onclick="mostrarPantalla('admin-pedidos')" id="nav-admin-pedidos">📦 Pedidos</button>
+                    <button onclick="mostrarPantalla('admin-inventario')" id="nav-admin-inventario">🧾 Compras e inventario</button>
+                    <button onclick="mostrarPantalla('admin-contabilidad')" id="nav-admin-contabilidad">📊 Contabilidad</button>
+                </div>
+            </div>
             <button onclick="cerrarSesion()">🚪 Cerrar Sesión</button>
         `;
     } else {
@@ -2113,6 +3758,28 @@ function mostrarPantalla(nombre) {
             if (!usuarioActual?.esAdmin) return mostrarPantalla('inicio');
             filtroPedidosAdmin = 'todos';
             renderizarPedidosAdmin();
+            break;
+        case 'admin-inventario':
+            if (!usuarioActual?.esAdmin) return mostrarPantalla('inicio');
+            const fechaCompra = document.getElementById('compra-fecha');
+            if (fechaCompra && !fechaCompra.value) {
+                const hoy = new Date();
+                fechaCompra.value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+            }
+            actualizarSelectoresInventario();
+            cargarHistorialCompras();
+            break;
+        case 'admin-contabilidad':
+            if (!usuarioActual?.esAdmin) return mostrarPantalla('inicio');
+            const fechaGasto = document.getElementById('gasto-fecha');
+            if (fechaGasto && !fechaGasto.value) fechaGasto.value = fechaContableLocal();
+            if (!document.getElementById('contabilidad-desde')?.value &&
+                !document.getElementById('contabilidad-hasta')?.value) {
+                establecerPeriodoContable('mes');
+            } else {
+                renderizarContabilidad();
+            }
+            actualizarAyudaGasto();
             break;
     }
 }
