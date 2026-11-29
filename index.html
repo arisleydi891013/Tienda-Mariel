@@ -616,9 +616,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
     .catalogo .productos, #pantalla-tienda .productos { padding: 0.6rem; border-radius: 18px; }
     .producto { border-radius: 15px; }
-    .producto img { height: 150px; }
-    .producto-info { padding: 0.8rem; }
-    .producto h3 { font-size: 0.98rem; }
+    #productos-publicos > .producto img, #productos-tienda > .producto img { height: 105px; }
+    #productos-publicos > .producto .producto-info, #productos-tienda > .producto .producto-info { padding: 0.6rem; }
+    #productos-publicos > .producto h3, #productos-tienda > .producto h3 { margin-bottom: 0.2rem; font-size: 0.92rem; line-height: 1.2; }
+    #productos-publicos > .producto .producto-info > p:not(.precio),
+    #productos-tienda > .producto .producto-info > p:not(.precio) { margin: 0.2rem 0 !important; font-size: 0.78rem !important; line-height: 1.25; }
+    #productos-publicos > .producto .precio, #productos-tienda > .producto .precio { margin: 0.35rem 0; font-size: 0.95rem; line-height: 1.25; }
+    #productos-publicos > .producto .precio small, #productos-tienda > .producto .precio small { font-size: 0.78em; }
+    #productos-publicos > .producto .producto-info > button,
+    #productos-tienda > .producto .producto-info > button { min-height: 38px; padding: 0.45rem; font-size: 0.82rem; }
     .remesas-destacadas { grid-template-columns: 1fr; gap: 1rem; margin-bottom: 2rem; }
     .remesas-accion { justify-self: start; white-space: normal; }
     .remesas-nota { margin-top: 0; }
